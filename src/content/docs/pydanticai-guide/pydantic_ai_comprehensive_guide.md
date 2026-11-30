@@ -943,7 +943,7 @@ agent = Agent('openai:%%model=openai%%', end_strategy='early', retries={'tools':
 | `agent.run_stream_sync(prompt)` | Synchronous streaming |
 | `async with agent.run_stream_events(prompt) as events:` | Every event, ending with `AgentRunResultEvent` |
 | `async with agent.iter(prompt) as run:` | Step through the graph node by node |
-| `agent.override(model=..., deps=..., toolsets=...)` | Replace parts of the agent in a `with` block (tests) |
+| `agent.override(model=..., deps=..., toolsets=..., capabilities=...)` | Replace parts of the agent in a `with` block (tests); `capabilities` since 2.73 |
 | `agent.to_web()`, `agent.to_cli()` | Chat web app, terminal chat ([integrations](/pydanticai-guide/pydantic_ai_integrations/#built-in-chat-ui-and-cli)) |
 | `Agent.from_spec(...)`, `Agent.from_file(path)` | Build an agent from a YAML/JSON `AgentSpec` |
 

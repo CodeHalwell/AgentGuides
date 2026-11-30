@@ -401,6 +401,8 @@ print([m.model_name for m in model.models])
 - **Usage reflects the winning model only.** If the primary fails and the fallback succeeds, `result.usage` only includes the fallback's token counts. Use `InstrumentedModel` on each member of the chain to track per-model cost.
 - **Fallbacks are tried serially**, not concurrently. For true parallel hedging, run multiple `Agent.run()` calls yourself and take the first result.
 - **Response handlers run after every successful request**, including intermediate ones that aren't the final step (tool-calling loops). Keep them cheap.
+- **Empty or unreadable replies fall back by default (since 2.75).** `ModelEmptyResponseError` and `ModelInvalidResponseError` subclass `ModelAPIError`, so the default `fallback_on` covers them. A `FunctionModel` returning an empty `ModelResponse` does not raise them (the agent retries it as an output failure), so this path needs a real provider to exercise.
+- **Deprecated models warn (since 2.73).** Selecting a model that Anthropic or OpenAI has deprecated emits `DeprecatedModelWarning`; treat it as a prompt to update the model ID.
 
 ---
 

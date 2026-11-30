@@ -27,6 +27,7 @@ RuntimeError
 │   │   ├── ContentFilterError
 │   │   └── IncompleteToolCall
 │   └── ModelAPIError             # provider/API failure
+│       ├── ModelEmptyResponseError, ModelInvalidResponseError  # empty or unreadable reply (also UnexpectedModelBehavior)
 │       ├── ModelHTTPError        # non-2xx HTTP from provider (has .status_code)
 │       ├── ModelRateLimitError, ModelQuotaExceededError, ModelServerError,
 │       │   ModelUnavailableError (→ ModelOverloadedError),
@@ -45,7 +46,7 @@ Exception
 
 The categorised `ModelAPIError` subclasses let you catch "rate limited" or "context window exceeded" without inspecting status codes per provider: a 429 from any provider is both a `ModelHTTPError` and a `ModelRateLimitError`.
 
-`ModelRequestRejectedError` covers requests the provider refused outright, where sending the same request again will not help. Its subclasses say why: `ModelAuthenticationError` (401/403, a bad or expired key), `ModelNotFoundError` (404, an unknown model name or a wrong base URL) and `ModelContextWindowExceededError`. `FallbackModel` falls back on all of them by default, since another provider may accept the request. `ModelHTTPError.for_category` builds one of these for tests and custom models:
+`ModelRequestRejectedError` covers requests the provider refused outright, where sending the same request again will not help. Its subclasses say why: `ModelAuthenticationError` (401/403, a bad or expired key), `ModelNotFoundError` (404, an unknown model name or a wrong base URL) and `ModelContextWindowExceededError`. `FallbackModel` falls back on all of them by default, since another provider may accept the request. Since 2.75, an empty or unreadable provider reply raises `ModelEmptyResponseError` or `ModelInvalidResponseError`. Both subclass `ModelAPIError` and `UnexpectedModelBehavior`, so `FallbackModel` and `ModelFallback` fall back on them by default; if you catch both base classes, check the order of your `except` clauses. `ModelHTTPError.for_category` builds one of these for tests and custom models:
 
 ```python
 from pydantic_ai import ModelHTTPError
