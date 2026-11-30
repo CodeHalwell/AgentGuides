@@ -650,6 +650,38 @@ It is **not** appropriate when parallel nodes may write different values — use
 
 ---
 
+## Using channels without `StateGraph`: `Pregel` and `NodeBuilder`
+
+`StateGraph` compiles down to a `Pregel` object: named nodes that subscribe to channels and write to channels. You can build one directly from `langgraph.pregel` when you want to control the channels yourself. Each node is a `NodeBuilder`; the chain below is the whole API you need for most cases:
+
+| Method | Purpose |
+|---|---|
+| `subscribe_only(channel)` | Trigger on one channel and pass its value to the node as the input |
+| `subscribe_to(*channels, read=True)` | Trigger on several channels; the input is a dict keyed by channel name (`read=False` triggers without reading) |
+| `read_from(*channels)` | Read extra channels without being triggered by them |
+| `do(fn)` | Add a step; chain several to compose them |
+| `write_to(*channels)` | Write the result to channels (a bare name writes the node's return value) |
+| `add_retry_policies(...)`, `add_cache_policy(...)`, `set_timeout(...)` | Per-node policies, as for `add_node` |
+
+```python
+from langgraph.channels import LastValue, Topic
+from langgraph.pregel import NodeBuilder, Pregel
+
+a = NodeBuilder().subscribe_only("q").do(lambda q: f"A:{q}").write_to("answers")
+b = NodeBuilder().subscribe_only("q").do(lambda q: f"B:{q}").write_to("answers")
+merge = NodeBuilder().subscribe_only("answers").do(sorted).write_to("final")
+
+app = Pregel(
+    nodes={"a": a, "b": b, "merge": merge},
+    channels={"q": LastValue(str), "answers": Topic(str), "final": LastValue(list)},
+    input_channels="q",
+    output_channels="final",
+)
+print(app.invoke("hi"))   # ['A:hi', 'B:hi']
+```
+
+`a` and `b` run in the same superstep and both write to the `Topic`; `merge` runs in the next one and sees the collected list. The result is an ordinary compiled graph, so `checkpointer=`, `stream_mode`, `get_state` and `get_graph()` work as usual. Reach for this only when `StateGraph` cannot express what you need; the reducers and `Send` fan-out cover most such cases.
+
 ## Patterns
 
 ### 1. `operator.add` accumulator
