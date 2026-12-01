@@ -226,12 +226,12 @@
     },
     "claude-agent-sdk": {
       "registry": "pypi",
-      "version": "0.2.188",
+      "version": "0.2.189",
       "guide": "anthropic-claude-agent-sdk-guide"
     },
     "@anthropic-ai/claude-agent-sdk": {
       "registry": "npm",
-      "version": "0.3.331",
+      "version": "0.3.333",
       "guide": "anthropic-claude-agent-sdk-typescript-guide"
     },
     "mistralai": {

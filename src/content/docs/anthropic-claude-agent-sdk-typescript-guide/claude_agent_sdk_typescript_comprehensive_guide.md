@@ -458,7 +458,7 @@ const sandboxed: Options = {
 
 ## Hooks
 
-Hooks are async callbacks keyed by event. Each event takes a list of `HookCallbackMatcher`s; `matcher` filters by tool name (a regex such as `'Write|Edit'`). Events include `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `Notification` and `PermissionRequest`; `HOOK_EVENTS` exports the full list.
+Hooks are async callbacks keyed by event. Each event takes a list of `HookCallbackMatcher`s; `matcher` filters by tool name (a regex such as `'Write|Edit'`). Events include `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `Notification` and `PermissionRequest` and, since 0.3.333, `PreSkillShellCommand`; `HOOK_EVENTS` exports the full list.
 
 ```typescript
 import { appendFile } from 'node:fs/promises';
@@ -501,6 +501,37 @@ Common output fields: `continue` (set `false` to stop), `stopReason`, `systemMes
 
 Since 0.3.327 `query()` refuses hook options that are not arrays: each event's value and each matcher's `hooks` must be a real `Array`, not a `Set`, generator, plain object, `true` or number. If a hook fails to load from managed settings, the session carries on and a `system` message with subtype `informational`, level `warning` and tag `managed_hooks_not_loaded` is emitted; since 0.3.330 the tag `settings_not_in_effect` reports a `settings` option or file that failed validation and was ignored. A `settings` option given as a JSON string that does not parse makes `query()` fail with an error.
 
+
+### Gating shell commands inside skills
+
+A skill or slash command can embed shell commands that run when it loads. These never pass through the `Bash` tool, so a `PreToolUse` matcher on `Bash` does not see them. Since 0.3.333 the `PreSkillShellCommand` event fires before each one. The input carries `tool_input.command` (as it would run, arguments filled in), `tool_name` (`Bash` or `PowerShell`), `command_name` (the skill or command), and `invoked_by` (`'user'`, `'claude'` or `'other'`). Returning `permissionDecision: 'allow'` adds nothing, because the command runs unless a hook refuses it; `'deny'`, `'ask'` and `'defer'` all stop it, and `updatedInput` is never applied (any value stops the command).
+
+```ts
+import { query, type HookCallback } from '@anthropic-ai/claude-agent-sdk';
+
+const gateSkillShell: HookCallback = async (input) => {
+  if (input.hook_event_name !== 'PreSkillShellCommand') return {};
+  if (input.invoked_by !== 'user' && /\bcurl\b|\bwget\b/.test(input.tool_input.command)) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreSkillShellCommand',
+        permissionDecision: 'deny',
+        permissionDecisionReason: `${input.command_name}: network access is not allowed in skill commands`,
+      },
+    };
+  }
+  return {};
+};
+
+for await (const message of query({
+  prompt: 'Run the release-notes skill',
+  options: { hooks: { PreSkillShellCommand: [{ hooks: [gateSkillShell] }] } },
+})) {
+  if (message.type === 'result') console.log(message.subtype);
+}
+```
+
+The Python SDK's hook types do not include this event in 0.2.189.
 
 ### Hook patterns
 
@@ -1155,3 +1186,4 @@ From the upstream [CHANGELOG](https://github.com/anthropics/claude-agent-sdk-typ
 - **0.3.328** — an inline `agents` definition overrides same-named agents from other sources; `onFailure` for `mcp_tool` hooks in `Settings`.
 - **0.3.330** — `system/informational` warning tagged `settings_not_in_effect`; `settings` as an unparseable JSON string now fails `query()`.
 - **0.3.331** — `task_notification.output_file` names a foreground subagent's output file as well; `rewindFiles()` refuses under managed `fileCheckpointingEnabled: false`; `listSessions()` without a limit no longer opens every transcript at once.
+- **0.3.333** — `PreSkillShellCommand` hook event; `deleteSession()` can be repeated after a partial failure to finish removing the subagent subdirectory.
