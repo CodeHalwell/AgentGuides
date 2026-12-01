@@ -561,7 +561,62 @@ The three switches:
 
 `MemoryManager` can also be used directly: `add_user_memory(UserMemory(memory=..., topics=[...]), user_id=...)`, `get_user_memories(user_id=...)`, `search_user_memories(...)`, `delete_user_memory(...)`, `clear_user_memories(...)`. Its `model` defaults to the agent's model when it is attached to an agent.
 
-`learning=True` or a `agno.learn.LearningMachine` is a newer, broader alternative with separate stores for user profiles, user memory, session context, entity memory and learned knowledge. Do not combine it with `enable_agentic_memory`: both register a tool named `update_user_memory` and only the first is kept (the source says so in a comment on `enable_agentic_memory`; there is no runtime warning). It was not exercised for this page.
+### The learning machine
+
+`learning=True` or an `agno.learn.LearningMachine` is a newer, broader alternative to the memory switches above. It has one store per kind of thing worth remembering:
+
+| Argument | Scope | Holds |
+|---|---|---|
+| `user_profile` | user | Structured fields: `name`, `preferred_name`, plus any you add with a custom `schema` |
+| `user_memory` | user | Free-text observations about the user |
+| `session_context` | session | Summary, goal, plan and progress for the current session |
+| `entity_memory` | `namespace` | Facts about companies, projects, people and so on |
+| `learned_knowledge` | `namespace` | Reusable insights, saved to a knowledge base (switched on when you pass `knowledge=`) |
+| `decision_log` | agent | A record of decisions the agent made |
+
+Each argument takes `True`, a config object (`UserProfileConfig`, `UserMemoryConfig` and so on) or a store. `learning=True` is shorthand for `LearningMachine(db=agent.db, model=agent.model, user_profile=True, user_memory=True)`. A machine with no `db` or `model` borrows the agent's.
+
+The config's `mode` (a `LearningMode`) decides how learning happens:
+
+- `ALWAYS` (the default): an extraction pass runs in the background after each response, using the machine's `model`.
+- `AGENTIC`: the model gets tools and decides when to save. The profile store adds `update_profile`; the memory store adds `update_user_memory(task)`, which runs a nested extraction call with `add_memory`, `update_memory` and `delete_memory`.
+- `PROPOSE`: the agent proposes and a person confirms. Only `learned_knowledge` supports it.
+- `HITL` is reserved and no store supports it.
+
+```python
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.learn import LearningMachine, LearningMode, UserMemoryConfig, UserProfileConfig
+from agno.models.openai import OpenAIResponses
+
+db = SqliteDb(db_file="agno.db")
+
+agent = Agent(
+    model=OpenAIResponses(id="%%model=openai%%"),
+    db=db,
+    learning=LearningMachine(
+        db=db,
+        user_profile=UserProfileConfig(mode=LearningMode.AGENTIC),
+        user_memory=UserMemoryConfig(mode=LearningMode.AGENTIC),
+        session_context=True,
+    ),
+)
+agent.run("I'm Ada Lovelace, call me Ada.", user_id="ada", session_id="s1")
+
+# A later session sees the stored profile in its system message
+agent.run("Hello again", user_id="ada", session_id="s2")
+print(agent.learning_machine.stores["user_profile"].get(user_id="ada"))
+```
+
+Recalled data is added to the system message (`add_learnings_to_context=True` on the agent) inside `<user_profile>` and `<user_memory>` blocks. Stores need a `user_id` on the run; without one there is nothing to key on.
+
+Things to know:
+
+- **`InMemoryDb` does not support learning.** Its learning methods raise `NotImplementedError`. Use `SqliteDb` or Postgres, in tests too.
+- Do not combine a `LearningMachine` with `enable_agentic_memory`: both register a tool named `update_user_memory` and only the first is kept (the source says so in a comment on `enable_agentic_memory`; there is no runtime warning).
+- `max_updates_per_run` (default 10) caps how many writes one extraction pass can make.
+
+The profile store, `AGENTIC` mode tools and cross-session recall were run against a scripted model with SQLite. `ALWAYS`-mode extraction, `entity_memory`, `learned_knowledge` and `decision_log` were not exercised against a real model.
 
 ## Knowledge and RAG
 
