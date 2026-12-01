@@ -136,12 +136,12 @@
     },
     "openai-agents": {
       "registry": "pypi",
-      "version": "0.26.0",
+      "version": "0.26.1",
       "guide": "openai-agents-sdk-guides"
     },
     "@openai/agents": {
       "registry": "npm",
-      "version": "0.22.0",
+      "version": "0.23.0",
       "guide": "openai-agents-sdk-typescript-guide"
     },
     "crewai": {

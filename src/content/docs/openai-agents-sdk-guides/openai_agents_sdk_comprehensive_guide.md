@@ -1704,6 +1704,23 @@ async def main():
 asyncio.run(main())
 ```
 
+### Non-Object Outputs
+
+A bare `int`, `list[int]` or Pydantic `RootModel` is not a JSON object, and structured outputs need an object at the top level. The SDK wraps these in `{"response": ...}` when it builds the schema and unwraps the value for you. From 0.26.1 this also applies to scalar and list `RootModel` outputs, so `RootModel[list[int]]` expects `{"response": [1, 2]}` rather than a bare array. Custom model providers that return the bare value are still accepted.
+
+```python
+from pydantic import RootModel
+from agents import AgentOutputSchema
+
+Scores = RootModel[list[int]]
+schema = AgentOutputSchema(Scores)
+
+print(schema.json_schema()["required"])             # ['response']
+print(schema.validate_json('{"response": [1, 2]}'))  # root=[1, 2]
+```
+
+If you read the raw model response yourself, expect the wrapper object. A model class with named fields needs no wrapper.
+
 ---
 
 ## Model Context Protocol
@@ -1742,6 +1759,51 @@ async def main():
 
 asyncio.run(main())
 ```
+
+### Limiting Tools and Adding Request Metadata
+
+Give each agent only the tools it needs. `tool_filter` on any MCP server takes `create_static_tool_filter(allowed_tool_names=[...])` (or `blocked_tool_names=[...]`), or an async function that is called for each tool with the agent in its context:
+
+```python
+import asyncio
+
+from agents import Agent, RunContextWrapper
+from agents.mcp import MCPServerStdio, MCPToolMetaContext, ToolFilterContext, create_static_tool_filter
+
+
+async def no_writes(context: ToolFilterContext, tool) -> bool:
+    return context.agent.name == "Editor" or not tool.name.startswith("write")
+
+
+def add_tenant(context: MCPToolMetaContext) -> dict[str, str] | None:
+    # Sent as the MCP request `_meta` for this call; return None to send nothing.
+    return {"tenant": "acme"} if context.tool_name.startswith("read") else None
+
+
+async def main() -> None:
+    params = {"command": "npx", "args": ["@modelcontextprotocol/server-filesystem", "./project"]}
+    async with MCPServerStdio(
+        name="Filesystem",
+        params=params,
+        cache_tools_list=True,
+        tool_filter=create_static_tool_filter(allowed_tool_names=["read_text_file", "list_directory"]),
+        tool_meta_resolver=add_tenant,
+    ) as server:
+        agent = Agent(name="Reader", mcp_servers=[server])
+        tools = await server.list_tools(RunContextWrapper(None), agent)
+        print([t.name for t in tools])  # ['read_text_file', 'list_directory']
+        server.invalidate_tools_cache()  # call after the server's tool list changes
+
+    async with MCPServerStdio(name="Filesystem", params=params, tool_filter=no_writes) as server:
+        for name in ("Reader", "Editor"):
+            tools = await server.list_tools(RunContextWrapper(None), Agent(name=name))
+            print(name, any(t.name.startswith("write") for t in tools))  # Reader False, Editor True
+
+
+asyncio.run(main())
+```
+
+A filter hides tools from the model; it does not restrict the server, so keep the server's own limits (here the directory argument) in place. When metadata comes from several places, explicit call metadata wins over `tool_meta_resolver`, which wins over discovery defaults (0.26.0). I ran the filter examples against the reference filesystem server; the `_meta` payload was not inspected on the server side.
 
 ### Filesystem MCP Examples
 
@@ -2852,6 +2914,10 @@ The tracing system is pluggable: anything that implements `TracingProcessor` rec
 
 What goes into traces, how to disable them, and flushing in short-lived processes are covered in the [production guide](/openai-agents-sdk-guides/openai_agents_sdk_production_guide/#tracing-and-data-controls).
 
+### Writing Your Own Trace Provider
+
+Most people only need a processor. Replacing the whole `TraceProvider` (through `set_trace_provider()`) is rare, but if you do, override `is_disabled()` to return the same state your `set_disabled()` stores. Since 0.26.0 the inherited default returns `True`, and Realtime sessions use it to decide whether to send server traces, so a provider that does not override it silently loses them.
+
 ### Usage Tracking and Token Counting
 
 Monitor costs and usage:
@@ -3310,6 +3376,7 @@ To switch transport globally instead, call `set_default_openai_responses_transpo
 
 | Version | Date | Changes |
 |---------|------|---------|
+| %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.26.1 (no migration needed). Added non-object output wrapping, MCP `tool_filter` and `tool_meta_resolver`, and the `TraceProvider.is_disabled()` note. |
 | %%version=openai-agents%% | %%versions-checked%% | Added custom `tool_use_behavior` functions, tool search and namespaces, and `ToolOutputTrimmer`. |
 | %%version=openai-agents%% | 2026-10-24 | Audit: wrapped the run-result snippet in an async function; removed an incorrect claim that the cheap-model example used the SDK default model; noted the sandbox example's `data/` prerequisite. |
 | %%version=openai-agents%% | %%versions-checked%% | Fixed hosted-tool examples (`tool_config` is required for code interpreter and image generation), non-strict output types (`AgentOutputSchema`), the MCP Git server and GitHub MCP URL, and a session example that indexed a coroutine. Replaced the abstract custom-MCP-server class with a real MCP server, the placeholder voice and CLI examples with `RealtimeAgent` and `VoicePipeline`, and the hand-rolled retry and live-API tests with `ModelSettings.retry` and `ScriptedModel`. Added handoff input filters, hosted MCP, programmatic tool calling and Chat Completions. Moved the release table to the overview. Earlier in the same revision: re-verified against the current release (first written for 0.6.x, last revised for 0.17.4). Replaced APIs that never existed or were removed (`InMemorySession`, `ComputerControlTool`, `get_trace_context`, `result.output_reasoning`/`.messages`/`.agent`/`.usage`, `temperature`/`max_tokens` on `Agent`, `response_format` on `ModelSettings`, `agents.transports`); rewrote the Sandbox Agents and WebSocket sections against the real API; replaced the breaking-changes table with the upstream changelog (0.4–0.22); updated model names and install extras. |
