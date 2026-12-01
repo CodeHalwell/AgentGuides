@@ -627,6 +627,39 @@ const result = await run(agent, 'What is the weather in Leeds?');
 console.log(result.finalOutput);
 ```
 
+### Ending the Run on a Tool Result
+
+By default the model sees every tool result and writes the reply (`toolUseBehavior: 'run_llm_again'`). When the tool's output is already the answer, skip that extra model call:
+
+```typescript
+import { Agent, run, tool } from '@openai/agents';
+import { ScriptedModel, functionCall } from '@openai/agents/testing';
+import { z } from 'zod';
+
+const lookupOrder = tool({
+  name: 'lookup_order',
+  description: 'Look up an order by id.',
+  parameters: z.object({ id: z.string() }),
+  execute: async ({ id }) => `Order ${id}: shipped`,
+});
+
+const model = new ScriptedModel([[functionCall('lookup_order', { id: 'A1' }, { callId: 'c1' })]]);
+
+const agent = new Agent({
+  name: 'Support',
+  instructions: 'Look up orders.',
+  model,
+  tools: [lookupOrder],
+  toolUseBehavior: 'stop_on_first_tool', // finalOutput is the first tool's result
+});
+
+const result = await run(agent, 'Where is A1?');
+console.log(result.finalOutput); // Order A1: shipped
+console.log(model.calls.length); // 1: the model was not called again
+```
+
+The other forms are `{ stopAtToolNames: ['lookup_order'] }`, which stops only when one of the named tools is called, and a function `(context, toolResults) => ...` that returns `{ isFinalOutput: true, isInterrupted: undefined, finalOutput }` or `{ isFinalOutput: false, isInterrupted: undefined }` to carry on. Narrow each entry with `result.type === 'function_output'` before reading `output`; an entry can instead be a pending approval.
+
 ### Schemas That Convert to JSON Schema
 
 Tool parameters are sent to the model as JSON Schema, and `tool()` throws at definition time if a Zod schema cannot be represented. Two common traps:
@@ -763,7 +796,46 @@ try {
 }
 ```
 
-Since 0.20 automatic tool discovery stops after 64 pages of tool listings; raise `maxListPages` for very large servers. `toolFilter` limits which tools an agent sees.
+Since 0.20 automatic tool discovery stops after 64 pages of tool listings; raise `maxListPages` for very large servers. See [Limiting and Refreshing MCP Tools](#limiting-and-refreshing-mcp-tools) for `toolFilter`.
+
+### Limiting and Refreshing MCP Tools
+
+Give an agent only the tools it needs. `toolFilter` on any MCP server takes a static allow or block list, or a function that is called for each tool with the agent and the server name:
+
+```typescript
+import { Agent, MCPServerStdio, createMCPToolStaticFilter, run } from '@openai/agents';
+import { ScriptedModel, assistantMessage } from '@openai/agents/testing';
+
+const model = new ScriptedModel([[assistantMessage('done')]]);
+const filesystem = new MCPServerStdio({
+  name: 'Filesystem',
+  fullCommand: 'npx @modelcontextprotocol/server-filesystem ./project',
+  cacheToolsList: true,
+  toolFilter: createMCPToolStaticFilter({ allowed: ['read_text_file', 'list_directory'] }),
+});
+
+await filesystem.connect();
+try {
+  const agent = new Agent({ name: 'Reader', model, mcpServers: [filesystem] });
+  await run(agent, 'List the project.');
+  console.log(model.firstCall?.request.tools.map((t) => t.name));
+  // [ 'read_text_file', 'list_directory' ]
+
+  // After the server's tool list changes, drop the cache so the next run lists it again.
+  await filesystem.invalidateToolsCache();
+} finally {
+  await filesystem.close();
+}
+
+// A callable filter can decide per agent and per tool.
+const dynamic = new MCPServerStdio({
+  name: 'Filesystem',
+  fullCommand: 'npx @modelcontextprotocol/server-filesystem ./project',
+  toolFilter: async ({ agent }, tool) => agent.name === 'Editor' || !tool.name.startsWith('write'),
+});
+```
+
+The filter hides tools from the model; it is not a sandbox, so keep the server's own access limits (the directory argument above) in place. `createMCPToolStaticFilter({ blocked: [...] })` works the other way round. With `cacheToolsList: true` the list is fetched once per server, so call `invalidateToolsCache()` when the server adds or removes tools.
 
 ### Hosted MCP Tools
 
@@ -1183,6 +1255,7 @@ The release table, with breaking changes, is on the [overview page](/openai-agen
 
 | Version | Date | Changes |
 |---------|------|---------|
+| %%version=@openai/agents%% | %%versions-checked%% | Bumped to the current release (no breaking changes for this guide; 0.23.0 fixes approvals, MCP cache refresh and compaction). Added `toolUseBehavior` and MCP `toolFilter` / `invalidateToolsCache()`. |
 | %%version=@openai/agents%% | 2026-10-24 | Audit: all blocks re-run; noted the `ToolCallError` wrapping of tool guardrail tripwires and the sandbox example's `./data` prerequisite. |
 | %%version=@openai/agents%% | %%versions-checked%% | Rewritten. Every block now compiles under `tsc --strict` with its own imports and runs against `ScriptedModel`. Added `agent.asTool()`, hosted tools (the old section showed hand-written look-alikes), programmatic tool calling, MCP (moved from the features page, with the correct Git server), guardrails, sessions with a custom `Session`, tracing processors, realtime and sandbox agents. Fixed a tool schema that threw at definition time (dates, root unions) and typed-output examples that ignored `outputType`. Removed generic router, factory and retry classes. Moved the breaking-changes table to the overview. |
 | %%version=@openai/agents%% | 2026-10-21 | Earlier pass: rewrote the core primitives against the real API; fixed install commands; replaced non-existent APIs; Zod 4 fixes. |
