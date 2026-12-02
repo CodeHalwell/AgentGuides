@@ -718,7 +718,7 @@ Notes on behaviour, all checked against this server:
 - **Trust.** A stdio server runs with your user's permissions, and a remote server's tool names and descriptions go straight into the agent's prompt. Connect only to servers you trust, and prefer a [sandboxed executor](#sandboxes-hub-sharing-and-multimodal-input) when the generated code will call them.
 - **Older form.** `ToolCollection.from_mcp(server, trust_remote_code=True, structured_output=True)` is a context manager that yields a collection; pass its `.tools` to the agent. It requires `trust_remote_code=True` for the same reason as above.
 
-> **Compatibility note (checked %%versions-checked%%):** the `mcpadapt` 0.1.20 dependency imports `streamablehttp_client`, which the `mcp` 2.x SDK renamed. With `mcp` 2.3.0 installed, `MCPClient(...)` fails with `ImportError: cannot import name 'streamablehttp_client'`. Install `"mcp<2"` alongside `smolagents[mcp]` until `mcpadapt` catches up; the example above was run with `mcp` 1.30.0.
+> **Compatibility note (checked %%versions-checked%%):** the `mcpadapt` 0.1.19 dependency (the latest release) imports `streamablehttp_client`, which the `mcp` 2.x SDK renamed. With `mcp` 2.3.0 installed, `MCPClient(...)` fails with `ImportError: cannot import name 'streamablehttp_client'`. Install `"mcp<2"` alongside `smolagents[mcp]` until `mcpadapt` catches up; the example above was run with `mcp` 1.30.0.
 
 ### Tool Attributes & Schema
 
