@@ -451,6 +451,48 @@ print(len(chat.state.messages), chat.state.last_intent)                         
 - `ConversationConfig(respect_context_window=True)` is the default: before each built-in chat or router LLM call, a long history is summarised with the model's summariser, and a provider context-limit error gets one compact-and-retry. The transcript in `state.messages` is not changed. Pass `False` to send the full history as it is (compaction was added in 1.15.31).
 - Conversational flows emit `ConversationTurnStartedEvent`, `ConversationRouteSelectedEvent`, `ConversationTurnCompletedEvent` and related events for listeners.
 
+### Conversational agents with state (experimental)
+
+A standalone `Agent` can run as a conversational flow too: set `conversational=True` and call `handle_turn()` (or `chat()`). Add `state=<a pydantic model>` and the agent is shown that state each turn, changes it through built-in `update_state` (whole fields) and `patch_state` (single items) tools, and the state is saved between turns. One `Agent` owns one session; use a new agent for another.
+
+```python
+from pydantic import BaseModel
+from crewai import Agent
+from crewai.tools import tool, current_state
+
+
+class OrderState(BaseModel):
+    items: list[str] = []
+    note: str = ""
+    customer_tier: str = "standard"
+
+
+@tool("tier_discount")
+def tier_discount() -> str:
+    """Return the discount for the customer's tier."""
+    return "10%" if current_state().customer_tier == "gold" else "0%"
+
+
+agent = Agent(
+    role="Shop assistant", goal="Manage the basket", backstory="Helpful.",
+    llm="openai/%%model=openai-small%%",
+    conversational=True,
+    state=OrderState,
+    agent_hidden_state=["customer_tier"],   # the agent can't see or change these
+    agent_readonly_state=["note"],          # the agent sees these but can't change them
+    tools=[tier_discount],
+)
+print(agent.handle_turn("Add tea to my basket", session_id="s1"))
+print(agent.as_flow().state.items)
+```
+
+- `current_state()` (from `crewai.tools`, absent in 1.15.45, present in 1.15.47) returns a copy of the conversation state inside a tool, including hidden fields and changes made earlier in the turn. Changing the copy changes nothing, and calling it outside a turn raises `RuntimeError`.
+- `external_editable_state=[...]` lists the fields a caller of a chat turn may set. The three lists need a `state` model, and the state cannot declare `ConversationState`'s own fields (`messages`, `ended` and so on); both are checked when the agent is created.
+- `state` also accepts a JSON Schema dict, so agents loaded from JSON or YAML can declare it.
+- The feature is marked experimental in the source, so expect the surface to change. The example above was run with a scripted stub LLM; with a real provider, use a model that supports function calling.
+
+`@human_feedback` also takes `answer_in_chat: bool = False`, which records whether a chat client may answer the review (AG-UI chat on CrewAI AMP). CrewAI itself does nothing with it.
+
 ## Declarative flows
 
 A flow can also be written as YAML (schema `crewai.flow/v1`) and run without a Python class. `crewai create flow <name> --declarative` scaffolds a project with `src/<name>/flow.yaml` and `[tool.crewai] definition = ...` in `pyproject.toml`.
