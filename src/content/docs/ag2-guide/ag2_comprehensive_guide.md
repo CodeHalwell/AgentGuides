@@ -65,6 +65,8 @@ gemini_cfg = GeminiConfig(model="%%model=gemini%%", thinking_budget=1024)
 
 A config can be set on the agent and overridden per call (`agent.ask(..., config=...)`).
 
+`GeminiDecisionsConfig` (extra `gemini`; added in 1.4.0) targets Gemini's Decisions API, which answers typed questions rather than generating free text. It is driven by the agent's `response_schema`: a scalar schema is one question, and a flat class is one question per field. It works with the Gemini Developer API only. Its defaults are `model="gemini-decision-1"` and `api_version="v1beta"` (the endpoint answers 404 on `v1`). A `bool` field is `True` once the probability of `true` reaches `boolean_threshold` (default 0.5). `descriptions=` supplies option descriptions for single-question schemas, and `question_instructions=` adds text after the agent prompt. It cannot upload files; use `GeminiConfig` for the Files API. This guide has not run it against the live service.
+
 ## Your first agent
 
 ```python
@@ -126,6 +128,7 @@ agent = Agent(
 
 - The docstring (or `description=`) and type hints become the tool schema. Sync and async functions both work.
 - AG2 runs the whole loop: the model requests a call, AG2 executes it and feeds the result back until the model produces a final answer.
+- A `**kwargs` parameter is not shown to the model as an argument. From 1.4.0 the schema leaves it out and sets `additionalProperties: true`, so the model may pass extra named arguments and they arrive in `kwargs`. Earlier releases listed a bogus property named after the parameter.
 - A parameter typed `Context` is injected rather than exposed to the model; it gives tools access to `context.input(...)` (human input), variables and dependencies.
 - Built-in tools live in `ag2.tools`. They include web search and fetch (`WebSearchTool`, `WebFetchTool`, `TavilySearchTool`, `DuckDuckSearchTool`), local code and shell execution (`SandboxCodeTool`, `SandboxShellTool`; see [Code execution](#code-execution)), `FilesystemToolkit`, skills (`SkillsToolkit`) and MCP (`MCPToolkit`).
 - Some tools are **provider-hosted**: the model provider runs them on its own side. Examples are `WebSearchTool`, `CodeExecutionTool` (the provider's code sandbox) and `ShellTool` (OpenAI's hosted container via the Responses API; not supported on Anthropic). They only work with providers that support them.
@@ -260,6 +263,20 @@ analyst = Agent(
 ```
 
 `SandboxCodeTool` has no default environment. It runs whatever the model writes, so you must choose the backend explicitly. `SandboxShellTool` takes its environment as an optional argument and also accepts `allowed=` / `blocked=` command lists and `readonly=True`. A command outside the allow-list is not run: the model receives a `Command not allowed` result instead. The tool names the model sees are `run_code(code, language)` and `run_shell_command(command)`.
+
+### Errors
+
+Every AG2 exception derives from `ag2.exceptions.AG2Error`, so one `except AG2Error` covers the framework while letting your own errors through. The ones you are most likely to handle:
+
+| Exception | Raised when |
+|---|---|
+| `ConfigNotProvidedError` | The agent has no model config and none was passed to `ask()`. |
+| `ToolExecutionError` | Base for tool-related errors. Subclasses include `ToolNotFoundError` (a requested tool cannot be found) and `UnsupportedToolError` (the provider does not support that tool type). |
+| `ToolConflictError`, `ToolResolutionError` | A tool name is already registered (`ToolConflictError`), or tools named in an agent spec cannot be resolved (`ToolResolutionError`). |
+| `HumanInputError` | Human input failed. `HumanInputNotProvidedError`, `HumanInputFailedError` and `HumanInputTimeoutError` narrow the cause. |
+| `UnsupportedInputError` | The provider does not support that input type. |
+| `FilesAPIUnsupportedError` | The provider has no Files API (also a `NotImplementedError`). |
+| `SkillError` | Base for skill lookup, naming and install failures. |
 
 ## Structured output
 
@@ -563,7 +580,7 @@ agent = Agent(
 )
 ```
 
-`Agent(knowledge=KnowledgeConfig(...))` still works in %%version=ag2%% but is deprecated and goes in 1.4.0 (`KnowledgeConfig` itself stays; `KnowledgePlugin` takes the same options). An agent can have only one `KnowledgePlugin` per invocation: combining two, or one with `knowledge=`, raises `ValueError`. A delegated worker with its own plugin uses its own store rather than its parent's.
+`Agent(knowledge=KnowledgeConfig(...))` was removed in 1.4.0; use `plugins=[KnowledgePlugin(...)]`, which takes the same options (`KnowledgeConfig` remains as the settings class). An agent can have only one `KnowledgePlugin` per invocation: combining two raises `ValueError`. A delegated worker with its own plugin uses its own store rather than its parent's.
 
 - Stores: `MemoryKnowledgeStore` (tests), `SqliteKnowledgeStore`, `DiskKnowledgeStore` (needs `watchdog`), `RedisKnowledgeStore` (extra `redis`).
 - `expose_tool=False` hides the store from the model when only your own code should use it. `aggregate=` / `aggregate_trigger=` distil conversations into longer-term memory.
@@ -608,7 +625,7 @@ agent = Agent(
 )
 ```
 
-Since 1.3.0 `Agent(assembly=[...])` is deprecated and removed in 1.4.0; pass the policies to `AssemblerMiddleware` as above. Register `HaltCheckMiddleware` straight after it when you use `AlertPolicy`: once a `HaltEvent` has been emitted in the turn, later model calls return a `HALTED: <reason>` message instead of reaching the provider.
+`Agent(assembly=[...])` was deprecated in 1.3.0 and is removed in 1.4.0; pass the policies to `AssemblerMiddleware` as above. Register `HaltCheckMiddleware` straight after it when you use `AlertPolicy`: once a `HaltEvent` has been emitted in the turn, later model calls return a `HALTED: <reason>` message instead of reaching the provider.
 
 ### Adding live status to each request
 
@@ -636,41 +653,13 @@ Write your own by implementing `name` and `async def apply(self, prompts, events
 
 ## Sub-tasks and evaluation
 
-> **Deprecated in 1.3.0, removed in 1.4.0:** `Agent(tasks=TaskConfig(...))`, the injected `run_subtask` / `run_subtasks` tools and `agent.task()`. Build worker agents explicitly and expose them with `as_tool()` (below). For tracking a unit of work yourself, use `Task(owner_id=..., spec=TaskSpec(...))` from `ag2.task`. The description of `TaskConfig` that follows is kept for code you are migrating.
+> **Removed in 1.4.0** (deprecated in 1.3.0): `Agent(tasks=TaskConfig(...))`, `TaskConfig` itself, the injected `run_subtask` / `run_subtasks` tools and `agent.task()`. Build worker agents explicitly and expose them with `as_tool()` (below), giving each its own model, tools and prompt. To track a unit of work yourself, use `Task(owner_id=..., spec=TaskSpec(...))` from `ag2.task`.
 
-- `tasks=TaskConfig(...)` gives an agent `run_subtask(task)` and `run_subtasks(tasks, parallel=True)` tools for delegating work to sub-agents. The sub-agents inherit its tools, narrowed with `include_tools=` / `exclude_tools=`, and cannot delegate further. `TaskConfig(config=...)` picks a cheaper model for them, `extra_tools=` adds tools only they have, and `max_concurrency=` bounds how many run at once. `agent.task(...)` is the lifecycle handle for tracking a unit of work yourself.
-
-```python
-import asyncio
-
-from ag2 import Agent, TaskConfig, tool
-from ag2.config import OpenAIConfig
-
-
-@tool
-def word_count(text: str) -> int:
-    """Count the words in a text."""
-    return len(text.split())
-
-
-lead = Agent(
-    "lead",
-    prompt="Split big jobs into sub-tasks with run_subtasks, then combine the results.",
-    config=OpenAIConfig(model="%%model=openai-flagship%%"),
-    tools=[word_count],
-    tasks=TaskConfig(
-        config=OpenAIConfig(model="%%model=openai-small%%"),   # cheaper model for the workers
-        include_tools=["word_count"],                          # workers may only count words
-        max_concurrency=2,
-    ),
-)
-
-print(asyncio.run(lead.ask("How many words are in each of these: 'a b c' and 'd e'?")).body)
-```
+Migrating from `TaskConfig`: define one worker `Agent` per job with the cheaper model and only the tools it needs (this replaces `config=`, `include_tools=` and `extra_tools=`), pass `worker.as_tool(description=...)` in the lead agent's `tools=`, and let the model call it as often as it likes. The delegates inherit nothing from the lead, so nothing needs excluding.
 
 ### Agents as tools
 
-`agent.as_tool(description=..., name=None, stream=None)` (or `subagent_tool(agent, ...)` from `ag2.tools.subagents`) exposes a whole agent as a tool for another one. Unlike `TaskConfig`, which it replaces, the delegate keeps its own prompt, tools, model and config. The tool takes an `objective` and an optional `context` string, runs the agent as a sub-task, and returns its answer; a failure comes back as a text message rather than an exception. The default name is `task_<agent name>`.
+`agent.as_tool(description=..., name=None, stream=None)` (or `subagent_tool(agent, ...)` from `ag2.tools.subagents`) exposes a whole agent as a tool for another one. The delegate keeps its own prompt, tools, model and config. The tool takes an `objective` and an optional `context` string, runs the agent as a sub-task, and returns its answer; a failure comes back as a text message rather than an exception. The default name is `task_<agent name>`.
 
 By default each delegation starts on a fresh `MemoryStream`. Pass `stream=persistent_stream()` so the delegate remembers its earlier delegations within one conversation (token cost grows with them), a `Stream` instance to share one stream you can subscribe to, or a factory `(agent, context) -> Stream`.
 
