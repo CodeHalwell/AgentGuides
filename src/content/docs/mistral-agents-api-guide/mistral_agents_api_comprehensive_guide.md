@@ -54,7 +54,7 @@ Related Mistral features that this guide does not cover in depth:
 
 - **Le Chat deployment.** `agents.update(..., deployment_chat=True)` makes an agent available in Le Chat; `agents.list_pages(deployment_chat=True)` lists those agents.
 - **Reasoning effort.** `completion_args={"reasoning_effort": "low"}` on models that support it. The SDK accepts `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"` and, from 3.5.0, `"max"` (see [below](#added-in-350-max-reasoning-effort)).
-- **Prompts and Skills** (`client.beta.prompts`, `client.beta.skills`): stored, versioned prompt and skill objects.
+- **Prompts and Skills** (`client.beta.prompts`, `client.beta.skills`): stored, versioned prompt and skill objects (see [Stored prompts and skills](#stored-prompts-and-skills)).
 - **Workflows** (`client.workflows`, `mistralai.extra.workflows`) and **voice agents** (`mistralai.extra.voice_agents`) are separate products with their own documentation.
 
 ---
@@ -194,6 +194,35 @@ client.beta.agents.delete_version_alias(agent_id=agent.id, alias="staging")
 ```
 
 `list_versions()` is offset-paginated (`page`, `page_size`, default 20) and returns a plain list of `Agent` objects. Note that `update_version()` takes an integer `version`, whereas `get_version()` takes a string.
+
+### Stored prompts and skills
+
+`client.beta.prompts` and `client.beta.skills` store versioned objects in your workspace. They share one shape: `create()` makes version 1, `create_version()` adds a new version, and `get()` reads a version by number or by alias (the API default when you pass neither was not checked). Both take `aliases`, `notes`, `sharing_scope` (`"private"` or `"workspace"`) and `workspace_relation`.
+
+```python
+prompt = client.beta.prompts.create(
+    name="ticket-triage",
+    title="Ticket triage",
+    definition={"content": "Triage this support ticket: {{ticket}}"},
+    aliases=["prod"],
+)
+client.beta.prompts.create_version(
+    prompt_id=prompt.id,
+    definition={"content": "Triage this support ticket in one line: {{ticket}}"},
+    notes="shorter output",
+)
+live = client.beta.prompts.get(prompt_id=prompt.id, alias="prod")   # still version 1
+print(live.version, live.latest_version, live.definition.content)
+
+skill = client.beta.skills.create(
+    name="refund-policy",
+    definition={"description": "Refund rules", "body": "Refunds are allowed within 30 days."},
+)
+```
+
+A prompt's `definition` is `{"content": ..., "variables": [...]}`; a skill's is `{"description": ..., "body": ..., "assets": {...}}`. Both also have `list()` (token-paginated, with `sort_field` and `sort_direction_query_parameter`), `list_versions()`, `update_metadata()`, `update_version_metadata()` and `delete()`. `prompts.update_metadata()` changes title, description and sharing; `skills.update_metadata()` changes sharing only. Note that `prompts.create()` takes `title` and `description`, but `skills.create()` does not.
+
+We ran these calls against a scripted `httpx2.MockTransport`, so request paths (`/v2/prompts`, `/v2/skills`, `.../versions`) and response parsing are checked, but not the live service. We did not verify how a stored prompt or skill is attached to an agent or conversation, and the SDK has no call that renders `{{ticket}}` for you; substitute variables yourself before sending.
 
 ---
 
