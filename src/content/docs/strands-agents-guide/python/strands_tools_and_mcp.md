@@ -96,6 +96,31 @@ def chart_data(metric: str) -> dict:
     }
 ```
 
+A tool can also return a `searchResult` block, a passage with a `source`, `title` and `content` the model can cite. Only `BedrockModel` sends it, and Bedrock rejects a tool result that mixes search results with other block types, so return nothing else in that result. Set `citations={"enabled": True}` on every search result in the conversation or on none. `ContextOffloader` leaves such results in context rather than replacing them with a preview, so the model can still cite them.
+
+```python
+@tool
+def lookup_policy(query: str) -> dict:
+    """Look up a passage of the returns policy.
+
+    Args:
+        query: What to look for.
+    """
+    return {
+        "status": "success",
+        "content": [
+            {
+                "searchResult": {
+                    "source": "https://example.com/returns",
+                    "title": "Returns policy",
+                    "content": [{"text": "Items can be returned within 30 days."}],
+                    "citations": {"enabled": True},
+                }
+            }
+        ],
+    }
+```
+
 Raising an exception does not stop the agent. The model gets `{"status": "error", "content": [{"text": "Error: RuntimeError - ..."}]}` and can retry, try another tool or explain the failure. Raise with a message the model can act on.
 
 ## Tool context and per-request data
@@ -560,6 +585,7 @@ If a server cannot start, the agent constructor raises a `ValueError` (wrapping 
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-04 | 1.69.0 | Documented `searchResult` tool content blocks. |
 | 2026-11-13 | 1.64.0 | Added background tools: `BackgroundTasksConfig`, the `_background_execution` parameter, the `strands_manage_background_task` tool, task statuses and which tools cannot be dispatched. |
 | 2026-11-06 | 1.64.0 | `strands-agents-tools` 0.9.0 removed every tool it shipped. Replaced the deprecations table with a removal table naming each replacement, and updated the pages that imported `strands_tools` tools. |
 | 2026-10-24 | %%version=strands-agents%% | Audit against the installed packages. Corrected the `mcp` dependency range (1.23 up to 2.2, not 2.x only), the `shell` replacement note and the `diagram`/`rss` guidance. Added `MCPClient.load_servers()` for `mcpServers` config files. |

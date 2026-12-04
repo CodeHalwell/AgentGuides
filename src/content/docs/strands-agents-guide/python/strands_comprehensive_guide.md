@@ -32,6 +32,7 @@ Python 3.10 or later. Model providers other than Bedrock, and some features, are
 | `otel` | OTLP trace exporter |
 | `bidi`, `bidi-openai`, `bidi-google`, `bidi-io`, `bidi-pyaudio`, `bidi-aec` | `BidiAgent` for real-time voice and its models and audio devices (see [Real-time voice](#real-time-voice-and-text-with-bidiagent)) |
 | `cedar` | the Cedar policy intervention handler |
+| `dogwood` | the Dogwood policy intervention handler |
 | `web-fetch` | the vended `web_fetch` tool |
 
 ```bash
