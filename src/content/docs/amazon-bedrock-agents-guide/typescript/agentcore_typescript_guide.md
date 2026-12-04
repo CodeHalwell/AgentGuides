@@ -225,7 +225,11 @@ const app = new BedrockAgentCoreApp({
 app.run()
 ```
 
-A type without a handler is answered with 200 `skipped`, and a request with no warmup-type header gets 400. Handlers must be async and must not block the event loop, so `/ping` keeps answering. An optional `port` (8000–12000) serves the hook on a separate listener on 127.0.0.1.
+A type without a handler is answered with 200 `skipped`, and a request with no warmup-type header gets 400. Handlers must be async and must not block the event loop, so `/ping` keeps answering. An optional `port` (8000–12000) serves the hook on a separate listener on the same host as the serving port (the default is `0.0.0.0`; before 0.6.0 the listener was bound to 127.0.0.1).
+
+### Workload identity credentials
+
+Since `bedrock-agentcore` 0.6.0, `app.run()` starts a local credentials endpoint when it runs on AgentCore Runtime and points `AWS_CONTAINER_CREDENTIALS_FULL_URI` at it. AWS SDK clients that use the default provider chain, including those created at start-up, then receive execution role credentials decorated with the agent's workload identity, and refresh them when a new session starts. Until a request carries an identity context the endpoint serves the plain base credentials with a short expiry. If the endpoint cannot start, or decorated credentials cannot be obtained once a context has arrived, the request fails with `WorkloadIdentityCredentialsError` instead of falling back. The endpoint is skipped outside Runtime and when container credentials are already configured. To be explicit, pass the provider yourself: `new S3Client({ credentials: fromWorkloadIdentity() })`, with `fromWorkloadIdentity` imported from `bedrock-agentcore/identity`. It is a no-argument function that returns a credentials provider, and it also works outside the runtime apps.
 
 ---
 
@@ -473,6 +477,7 @@ Compared with the Python `bedrock-agentcore` SDK at the time of writing:
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-04 | `bedrock-agentcore` 0.6.0 | Documented workload identity credentials and the hook listener host. Not re-run against Runtime. |
 | 2026-11-27 | `bedrock-agentcore` 0.5.0 | Added the build warmup hook. Example compiled with `tsc --strict`. |
 | 2026-10-24 | `bedrock-agentcore` 0.4.6 | Added the Vercel AI SDK import paths; CLI references updated for CLI 1.0. |
 | 2026-10-21 | `bedrock-agentcore` 0.4.6 | New page. Examples compiled with `tsc --strict`; Runtime server run locally against a stub model. |
