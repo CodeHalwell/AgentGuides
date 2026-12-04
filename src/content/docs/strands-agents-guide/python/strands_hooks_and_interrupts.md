@@ -486,7 +486,7 @@ if result.stop_reason == "interrupt":
 print(result)
 ```
 
-`Confirm` accepts `True`, `"y"` or `"yes"` by default (`evaluate=` changes that). A handler that raises blocks execution by default; set `on_error` to `"deny"` (fail closed) or `"proceed"` (fail open) to change that. Ready-made handlers live in `strands.vended_interventions`: `hitl` (below) and `cedar` (Cedar policy authorisation, `cedar` extra).
+`Confirm` accepts `True`, `"y"` or `"yes"` by default (`evaluate=` changes that). A handler that raises blocks execution by default; set `on_error` to `"deny"` (fail closed) or `"proceed"` (fail open) to change that. Ready-made handlers live in `strands.vended_interventions`: `hitl` (below), `cedar` (Cedar policy authorisation, `cedar` extra) and `dogwood` (Dogwood policy authorisation, `dogwood` extra; see [Dogwood authorisation](#dogwood-authorisation)).
 
 ### Human-in-the-loop
 
@@ -545,6 +545,50 @@ print(result)
 | `evaluate=`, `evaluate_trust=` | Your own readings of the person's answer |
 
 A denied call does not raise: the model is told `DENIED: Tool "delete_file" denied: the human rejected the call.` and carries on. An inline `ask` that returns `None` counts as a denial; one that raises aborts the run, so catch what you can inside it. With a classifier, an `Uncertain` answer requires approval and its reason is shown in the prompt. `name` is a fixed class attribute, so only one `HumanInTheLoop` can be registered per agent; subclass it with a different `name` to layer two policies.
+
+### Dogwood authorisation
+
+`DogwoodAuthorization` decides each tool call against a [Dogwood](https://pypi.org/project/dogwood-aws/) policy set, which is Cedar-style policy text with support for rules over the history of earlier calls. Install it with `pip install "strands-agents[dogwood]==%%version=strands-agents%%"`. It was added in 1.69.0.
+
+Pass the tools and Strands generates the action schema from their input specs. A call to `refund` is decided as `Action::"refund"` against a `User` principal (`User::"anonymous"` unless you set `principal=` or `principal_resolver=`), with the tool arguments in `context.input`. A number argument is a Cedar `decimal`:
+
+```python
+from strands import Agent, tool
+from strands.vended_interventions.dogwood import DogwoodAuthorization
+
+
+@tool
+def refund(order_id: str, amount: float) -> str:
+    """Refund an order.
+
+    Args:
+        order_id: Order to refund.
+        amount: Amount in pounds.
+    """
+    return f"refunded {amount} on {order_id}"
+
+
+policies = """
+permit(principal, action == Action::"refund", resource)
+when { context.input.amount.lessThan(decimal("50.0")) };
+"""
+
+dogwood = DogwoodAuthorization(policies=policies, tools=[refund])
+agent = Agent(tools=[refund], interventions=[dogwood])
+```
+
+A refund of 20 runs; a refund of 500 returns an error result reading `DENIED: Access denied by Dogwood policy`, and the model can explain or choose another course. The policies are type-checked against the schema when the handler is built, so a mistake raises `ValueError` at start-up rather than at call time. A call is denied when the tool is not in the schema, when the model supplies an argument the tool does not declare, or when Dogwood cannot reach a decision.
+
+| Option | Effect |
+|--------|--------|
+| `policies=` | Policy text, or a path to a `.dw` file |
+| `action_schema=`, `entities=` | A hand-written Cedar schema (text or a `.cedarschema` path) and the entities a decision reads; `entities` needs `action_schema`. The schema must declare `User` and `Resource` |
+| `namespace=` | Qualifies a generated schema, as in `Acme::Action::"refund"`. Not valid with `action_schema` |
+| `principal_resolver=` | A callable that takes `invocation_state` and returns `{"type": ..., "id": ...}`, for multi-tenant agents; returning `None` denies the call |
+| `context_enricher=` | Adds fields to `context.session` from `invocation_state`; needs a schema declaring `session` on each tool action |
+| `on_error=` | What happens when the resolver or enricher raises: `"throw"` (default) or `"deny"`. `"proceed"` runs the tool with no check |
+
+One handler instance holds one temporal history, shared by every agent it is attached to and never pruned until `reset()` is called. Only the fact that a call returned (or failed) is recorded, not the contents of its result.
 
 ## Interrupts
 
@@ -669,6 +713,7 @@ Prefer hooks for observing and simple edits; reach for middleware when you need 
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-04 | 1.69.0 | Added the Dogwood authorisation intervention. |
 | 2026-11-13 | 1.64.0 | Added the vended `HumanInTheLoop` intervention: allow-list syntax, interrupt and inline `ask` modes, risk classifiers (including a decision model), trust and denial behaviour. |
 | 2026-10-24 | %%version=strands-agents%% | Audit against the installed packages. Added `MessageUpdatedEvent` and examples for `ContextInjector`, `GoalLoop`, `ContextOffloader` and steering handlers. |
 | 2026-10-24 | 1.62.0 | New page. Hook events with writable fields, hook providers, blocking, redaction, retries and resume patterns, plugins and Agent Skills, intervention handlers, interrupts from tools and hooks, and middleware. |

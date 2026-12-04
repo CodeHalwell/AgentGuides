@@ -249,7 +249,7 @@ agent = Agent(
 )
 ```
 
-`retry_strategy=None` disables Strands' retries entirely. Fall back to another model or Region with a `ModelRouter` ([routing](/strands-agents-guide/python/strands_comprehensive_guide/#routing-and-fallback)). Tool retries are explicit, through `AfterToolCallEvent.retry` in a hook. Do not wrap `agent(...)` in a generic retry loop: a retried call appends the prompt again, and tools with side effects run twice. Use `idempotency_token=` for duplicate requests from clients.
+A `cancel_signal=` set during a backoff wait ends the wait immediately (from 1.69.0; earlier releases slept out the delay first). `retry_strategy=None` disables Strands' retries entirely. Fall back to another model or Region with a `ModelRouter` ([routing](/strands-agents-guide/python/strands_comprehensive_guide/#routing-and-fallback)). Tool retries are explicit, through `AfterToolCallEvent.retry` in a hook. Do not wrap `agent(...)` in a generic retry loop: a retried call appends the prompt again, and tools with side effects run twice. Use `idempotency_token=` for duplicate requests from clients.
 
 ## Tracing and logs
 
@@ -437,5 +437,6 @@ Every Python example in this guide was checked this way, with a patch applied to
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-04 | 1.69.0 | Noted that `cancel_signal` now interrupts a retry backoff wait. |
 | 2026-11-13 | 1.64.0 | Pointed the security checklist at the vended human-in-the-loop handler. |
 | 2026-10-24 | 1.62.0 | New page, expanding the deployment section of the former Bedrock Strands page: hosting options, per-session agents, AgentCore Runtime, Lambda and FastAPI examples, limits, the two retry layers, tracing, security and testing with a scripted model or a patched Bedrock client. |
