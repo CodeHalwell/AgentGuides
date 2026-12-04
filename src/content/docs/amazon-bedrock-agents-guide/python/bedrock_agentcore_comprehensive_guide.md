@@ -190,7 +190,7 @@ agentcore create --name SalesAnalyst --template agent-python-strands
 cd SalesAnalyst
 ```
 
-`agentcore create --help` lists the templates: `agent-python-strands` (and a `-container` variant), `agent-python-langchain`, `agent-python-minimal`, `agent-typescript-strands`, `agent-typescript-vercel`, `a2a-python-strands`, `agui-python-strands`, `mcp-python-fastmcp` and `empty`. Without `--template` you get an empty project, which is where managed harnesses (below) start. The Strands templates also declare an AgentCore Memory resource, `agentMemory`, and the generated code reads its ID from `MEMORY_AGENTMEMORY_ID`, which the CLI injects on deploy.
+`agentcore create --help` lists the templates: `agent-python-strands` (and `-container` and `-box` variants), `agent-python-langchain`, `agent-python-minimal`, `agent-typescript-strands`, `agent-typescript-vercel`, `a2a-python-strands`, `agui-python-strands`, `mcp-python-fastmcp` and `empty`. Since CLI 1.6.0, `agentcore create` also takes `--containment`, which is `contained` by default (egress only through the agent's Box gateway) or `private-vpc` (no internet path); it is aimed at the `-box` template, and This was read from `--help` and not deployed. Without `--template` you get an empty project, which is where managed harnesses (below) start. The Strands templates also declare an AgentCore Memory resource, `agentMemory`, and the generated code reads its ID from `MEMORY_AGENTMEMORY_ID`, which the CLI injects on deploy.
 
 To **bring your own code**, such as the entrypoint above, add a runtime to a project:
 
@@ -307,7 +307,11 @@ The behaviour worth knowing:
 - Handlers take no arguments and may be sync or async, but not generators. An exception returns 500, which fails the create or update.
 - A type with no handler is answered with 200. A request without the `X-Amzn-Bedrock-AgentCore-Runtime-Warmup-Type` header gets 400.
 - Registering the same type twice, or calling `@app.warmup` without `warmup_hook`, raises `ValueError`.
-- The same path must be set in the runtime's `hooksConfiguration.build.warmup.action.httpPost.path` (with an optional `port` of 8000–12000, which `HookConfig(port=...)` also takes; a separate port needs `app.run()`).
+- The same path must be set in the runtime's `hooksConfiguration.build.warmup.action.httpPost.path` (with an optional `port` of 8000–12000, which `HookConfig(port=...)` also takes; a separate port needs `app.run()`). Since 1.30.0 a hook on a separate port listens on the same host as the serving port; earlier releases bound it to `127.0.0.1` only.
+
+### Workload identity credentials
+
+Since `bedrock-agentcore` 1.30.0, importing `bedrock_agentcore` on AgentCore Runtime makes boto3's default credential chain use the execution role credentials decorated with the agent's workload identity. You write no code for this, but **import `bedrock_agentcore` before you create any boto3 client**: a client created earlier keeps the plain execution role credentials. Outside Runtime the import changes nothing. If a request arrives with a malformed identity context, `BedrockAgentCoreApp` answers 500 (or closes a WebSocket with code 1011) rather than falling back to undecorated credentials.
 
 Cross-cutting concerns such as authentication checks, payload limits and access logs belong in middleware. See [Middleware](/amazon-bedrock-agents-guide/python/bedrock_agents_middleware_python/#4-middleware-in-the-agentcore-runtime-app), which uses `BedrockAgentCoreApp(middleware=[...])`.
 
