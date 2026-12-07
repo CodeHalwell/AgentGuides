@@ -161,6 +161,52 @@ result = graph.invoke({"count": 0}, config=config)
 print(result["count"])   # 101 (100 from manual update + 1 from bump)
 ```
 
+### Keeping a long thread short: `trim_messages` and `RemoveMessage`
+
+A checkpointed `messages` list grows with every turn. There are two separate problems, and two separate tools:
+
+- **What the model sees.** `trim_messages` returns a shorter copy of a list. Use it inside a node to build the model input, leaving the stored state alone.
+- **What is stored.** The `add_messages` reducer deletes a message when a node returns a `RemoveMessage` with that message's `id`. Use it when the thread itself should shrink.
+
+The graph below trims the stored history before each reply, so the checkpoint never holds more than a few turns:
+
+```python
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
+from langchain_core.messages.utils import count_tokens_approximately, trim_messages
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, MessagesState, StateGraph
+
+
+def trim_history(state: MessagesState):
+    keep = trim_messages(
+        state["messages"], strategy="last", max_tokens=40,
+        token_counter=count_tokens_approximately, start_on="human", include_system=True,
+    )
+    keep_ids = {m.id for m in keep}
+    return {"messages": [RemoveMessage(id=m.id) for m in state["messages"] if m.id not in keep_ids]}
+
+
+def reply(state: MessagesState):
+    return {"messages": [AIMessage(f"seen {len(state['messages'])} messages")]}
+
+
+builder = StateGraph(MessagesState)
+builder.add_node("trim_history", trim_history)
+builder.add_node("reply", reply)
+builder.add_edge(START, "trim_history")
+builder.add_edge("trim_history", "reply")
+app = builder.compile(checkpointer=InMemorySaver())
+
+cfg = {"configurable": {"thread_id": "t"}}
+for i in range(6):
+    out = app.invoke({"messages": [HumanMessage(f"a fairly long question number {i} about hiking", id=f"h{i}")]}, cfg)
+
+print([m.type for m in out["messages"]])               # ['human', 'ai', 'human', 'ai']
+print(len(app.get_state(cfg).values["messages"]))      # 4
+```
+
+Every message needs an `id` for `RemoveMessage` to work. `add_messages` assigns one to any message that lacks it. Don't reuse an `id` for a new message: the reducer treats a matching `id` as an update and replaces the earlier message in place. Removal is permanent for that thread, so if you need the full transcript, copy it to the store or an external log first, or trim only the model input instead.
+
 ---
 
 ## Long-Term Memory: Store

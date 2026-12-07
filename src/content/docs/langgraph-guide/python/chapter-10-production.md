@@ -237,6 +237,7 @@ def test_single_node():
 
 Other useful techniques (from the [LangGraph testing docs](https://docs.langchain.com/oss/python/langgraph/test)):
 
+- `messages_equal_ignoring_ids` (from `langchain_core.messages`) compares a message, or two sequences of messages, without looking at `id`. A plain `==` on messages includes `id`, so a result never equals freshly built expected messages: `assert messages_equal_ignoring_ids(result["messages"][-2:], [HumanMessage("hi"), AIMessage("hello")])`.
 - `graph.nodes["name"].invoke(state)` runs one node on its own.
 - `graph.update_state(cfg, values, as_node="node1")` followed by `graph.invoke(None, cfg, interrupt_after="node3")` runs only part of a graph.
 - For model quality rather than code paths, use LangSmith datasets and evaluators (`langsmith.evaluate`) instead of unit tests.
