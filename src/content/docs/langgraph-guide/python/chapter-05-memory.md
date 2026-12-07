@@ -187,8 +187,7 @@ def trim_history(state: MessagesState):
 
 
 def reply(state: MessagesState):
-    n = len(state["messages"])
-    return {"messages": [AIMessage(f"seen {n} messages", id=f"ai-{n}")]}
+    return {"messages": [AIMessage(f"seen {len(state['messages'])} messages")]}
 
 
 builder = StateGraph(MessagesState)
@@ -202,11 +201,11 @@ cfg = {"configurable": {"thread_id": "t"}}
 for i in range(6):
     out = app.invoke({"messages": [HumanMessage(f"a fairly long question number {i} about hiking", id=f"h{i}")]}, cfg)
 
-print([m.id for m in out["messages"]])                 # ['h4', 'ai-3', 'h5']
-print(len(app.get_state(cfg).values["messages"]))      # 3
+print([m.type for m in out["messages"]])               # ['human', 'ai', 'human', 'ai']
+print(len(app.get_state(cfg).values["messages"]))      # 4
 ```
 
-Every message needs an `id` for `RemoveMessage` to work. Messages that arrive through `add_messages` are given one automatically; messages you build by hand and write elsewhere may not have one. Removal is permanent for that thread, so if you need the full transcript, copy it to the store or an external log first, or trim only the model input instead.
+Every message needs an `id` for `RemoveMessage` to work. `add_messages` assigns one to any message that lacks it. Don't reuse an `id` for a new message: the reducer treats a matching `id` as an update and replaces the earlier message in place. Removal is permanent for that thread, so if you need the full transcript, copy it to the store or an external log first, or trim only the model input instead.
 
 ---
 
