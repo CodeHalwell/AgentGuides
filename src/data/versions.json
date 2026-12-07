@@ -14,7 +14,7 @@
     },
     "xunit.v3": {
       "registry": "nuget",
-      "version": "4.0.3",
+      "version": "4.0.4",
       "guide": "microsoft-agent-framework-guide"
     },
     "Microsoft.AspNetCore.TestHost": {
@@ -45,7 +45,7 @@
     "agent-framework-rs": {
       "name": "agent-framework",
       "registry": "crates",
-      "version": "0.15.0",
+      "version": "0.16.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "pydantic-ai": {
