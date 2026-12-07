@@ -1,6 +1,6 @@
 {
   "$comment": "The only place a current package version or model ID is written. Docs refer to an entry as %%version=<key>%% and the build fills it in (src/plugins/remark-versions.mjs). Bump with `node scripts/check-versions.mjs --latest --write`. \"name\" overrides the registry package name when two registries share one (npm langchain is keyed langchainjs). Model IDs: %%model=<role>%% (see models).",
-  "checked": "2026-12-04",
+  "checked": "2026-12-07",
   "packages": {
     "agent-framework": {
       "registry": "pypi",
@@ -70,12 +70,12 @@
     },
     "langgraph": {
       "registry": "pypi",
-      "version": "1.2.24",
+      "version": "1.2.25",
       "guide": "langgraph-guide"
     },
     "@langchain/langgraph": {
       "registry": "npm",
-      "version": "1.7.5",
+      "version": "1.7.7",
       "guide": "langgraph-guide"
     },
     "langgraph-checkpoint": {
@@ -105,7 +105,7 @@
     },
     "langgraph-cli": {
       "registry": "pypi",
-      "version": "0.4.44",
+      "version": "0.4.45",
       "guide": "langgraph-guide"
     },
     "langchain": {
@@ -115,18 +115,18 @@
     },
     "langchain-core": {
       "registry": "pypi",
-      "version": "1.8.5",
+      "version": "1.9.2",
       "guide": "langgraph-guide"
     },
     "langchainjs": {
       "registry": "npm",
       "name": "langchain",
-      "version": "1.6.8",
+      "version": "1.6.10",
       "guide": "langgraph-guide"
     },
     "@langchain/core": {
       "registry": "npm",
-      "version": "1.5.1",
+      "version": "1.5.2",
       "guide": "langgraph-guide"
     },
     "@langchain/langgraph-checkpoint": {

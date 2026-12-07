@@ -312,6 +312,26 @@ class NodeCancelledError(Exception):
     node: str   # the node whose body raised asyncio.CancelledError
 ```
 
+#### Cancelling a run on purpose: `ExpectedCancellation`
+
+When your own code cancels a run (a stop button, a superseded request), the trace normally records an error. From `langchain-core` 1.9, pass an `ExpectedCancellation` as the cancel message and the tracer ends the run with the status `cancelled` instead:
+
+```python
+import asyncio
+from langchain_core.exceptions import ExpectedCancellation
+
+
+class UserStopped(ExpectedCancellation):
+    """The user pressed stop."""
+
+
+task = asyncio.create_task(graph.ainvoke(inputs, config))
+...
+task.cancel(msg=UserStopped("stop button"))
+```
+
+Only a cancel that carries the marker as its message is treated this way. A bare `task.cancel()`, a timeout or a shutdown stays an error, and a marker wrapped inside another exception is not detected. The marker affects tracing only; the task is cancelled either way. The `cancelled` status needs a `langsmith` version that supports it; older versions keep the error text.
+
 Catch it in a `retry_on` predicate to decide whether cancellation should trigger a retry:
 
 ```python

@@ -161,6 +161,53 @@ result = graph.invoke({"count": 0}, config=config)
 print(result["count"])   # 101 (100 from manual update + 1 from bump)
 ```
 
+### Keeping a long thread short: `trim_messages` and `RemoveMessage`
+
+A checkpointed `messages` list grows with every turn. There are two separate problems, and two separate tools:
+
+- **What the model sees.** `trim_messages` returns a shorter copy of a list. Use it inside a node to build the model input, leaving the stored state alone.
+- **What is stored.** The `add_messages` reducer deletes a message when a node returns a `RemoveMessage` with that message's `id`. Use it when the thread itself should shrink.
+
+The graph below trims the stored history before each reply, so the checkpoint never holds more than a few turns:
+
+```python
+from langchain_core.messages import AIMessage, HumanMessage, RemoveMessage
+from langchain_core.messages.utils import count_tokens_approximately, trim_messages
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, MessagesState, StateGraph
+
+
+def trim_history(state: MessagesState):
+    keep = trim_messages(
+        state["messages"], strategy="last", max_tokens=40,
+        token_counter=count_tokens_approximately, start_on="human", include_system=True,
+    )
+    keep_ids = {m.id for m in keep}
+    return {"messages": [RemoveMessage(id=m.id) for m in state["messages"] if m.id not in keep_ids]}
+
+
+def reply(state: MessagesState):
+    n = len(state["messages"])
+    return {"messages": [AIMessage(f"seen {n} messages", id=f"ai-{n}")]}
+
+
+builder = StateGraph(MessagesState)
+builder.add_node("trim_history", trim_history)
+builder.add_node("reply", reply)
+builder.add_edge(START, "trim_history")
+builder.add_edge("trim_history", "reply")
+app = builder.compile(checkpointer=InMemorySaver())
+
+cfg = {"configurable": {"thread_id": "t"}}
+for i in range(6):
+    out = app.invoke({"messages": [HumanMessage(f"a fairly long question number {i} about hiking", id=f"h{i}")]}, cfg)
+
+print([m.id for m in out["messages"]])                 # ['h4', 'ai-3', 'h5']
+print(len(app.get_state(cfg).values["messages"]))      # 3
+```
+
+Every message needs an `id` for `RemoveMessage` to work. Messages that arrive through `add_messages` are given one automatically; messages you build by hand and write elsewhere may not have one. Removal is permanent for that thread, so if you need the full transcript, copy it to the store or an external log first, or trim only the model input instead.
+
 ---
 
 ## Long-Term Memory: Store
