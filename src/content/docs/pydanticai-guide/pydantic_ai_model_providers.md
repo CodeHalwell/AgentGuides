@@ -380,6 +380,35 @@ asyncio.run(main())
 
 `FallbackExceptionGroup` is an `ExceptionGroup`, so `except* ModelAPIError` also works (Python 3.11+, which PydanticAI requires) — but a single `try` cannot mix `except` and `except*` clauses; pick one style.
 
+### Falling back past an unsupported feature
+
+When a request asks for something a model's profile cannot do (for example `NativeOutput` on a model without JSON-schema output, or a forced `tool_choice`), Pydantic AI raises `ModelFeatureUnsupportedError` before sending anything. It is a `ModelRequestRejectedError`, so `FallbackModel` moves to the next model by default, and it is also a `UserError`, so an existing `except UserError` still catches it. Its `feature` attribute names what was refused. A request no model could serve, such as one with an invalid setting, still raises a plain `UserError`.
+
+```python
+from pydantic import BaseModel
+from pydantic_ai import Agent, NativeOutput
+from pydantic_ai.messages import ModelResponse, TextPart
+from pydantic_ai.models.fallback import FallbackModel
+from pydantic_ai.models.function import FunctionModel
+from pydantic_ai.profiles import ModelProfile
+
+
+class City(BaseModel):
+    name: str
+
+
+def reply(messages, info):
+    return ModelResponse(parts=[TextPart('{"name": "Paris"}')])
+
+
+no_native = FunctionModel(reply, profile=ModelProfile(supports_json_schema_output=False))
+native = FunctionModel(reply, profile=ModelProfile(supports_json_schema_output=True))
+
+agent = Agent(FallbackModel(no_native, native), output_type=NativeOutput(City))
+print(agent.run_sync('Capital of France?').output)
+#> name='Paris'
+```
+
 ### `FallbackModel.models` — inspecting the chain
 
 ```python

@@ -120,6 +120,7 @@ Points worth knowing:
 - **Models chosen at run time** must be registered: pass `models={'fast': some_model}` to `TemporalDurability` and select them by key. Model-name strings need no registration — they are rebuilt on the worker. For per-tenant credentials use a `ResolveModelId` capability rather than the old `provider_factory=`.
 - **Deps must be serialisable.** They cross the activity boundary; `TemporalRunContext` carries only the JSON-safe part of `RunContext`.
 - **Streaming**: `event_stream_handler=` on the capability runs inside activities; `event_stream_topic=` publishes events to a Temporal Workflow Stream that a client outside the workflow can read with `TemporalDurability.stream_agent_events()`.
+- **`FallbackModel` on Temporal**: if every model fails with a retryable error (rate limits, outages, dropped connections), or `fallback_on` rejects every response, the model-request activity is retried under the activity's retry policy. With the default unlimited policy that continues until a model answers or the activity times out. A chain whose models all fail with non-retryable errors (authentication, quota, context window, `UserError`) still fails on its first attempt. To fail at once instead, add `'FallbackExceptionGroup'` to the retry policy's `non_retryable_error_types`, or set `maximum_attempts`. Before 2.78.0, `FallbackExceptionGroup` was treated as non-retryable.
 - **Logfire**: add `LogfirePlugin()` next to `PydanticAIPlugin()` on the client for workflow and activity spans. It does not replace `PydanticAIPlugin`.
 
 ---
