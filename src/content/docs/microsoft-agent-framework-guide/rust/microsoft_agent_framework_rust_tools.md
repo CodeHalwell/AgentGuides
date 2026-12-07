@@ -106,7 +106,7 @@ text   Here is what the tool returned: {"order_number":1,"status":"placed"}
 orders: ["3 x example product"]
 ```
 
-Three details are worth knowing. `response.messages` contains the whole exchange, not just the final answer: the assistant message with the call, the tool message with its result, then the answer, so the history a session records includes the tool traffic. The arguments arrive as `FunctionArguments::Raw` (the provider's JSON string); the loop parses them into an object before calling the tool, and a string that is not JSON never reaches the tool at all. Nothing checks the arguments against your schema: if the model sends `"quantity": "three"`, the closure receives exactly that, so validate what you read.
+Three details are worth knowing. `response.messages` contains the whole exchange, not just the final answer: the assistant message with the call, the tool message with its result, then the answer, so the history a session records includes the tool traffic. The arguments arrive as `FunctionArguments::Raw` (the provider's JSON string); the loop parses them into an object before calling the tool, and a string that is not JSON never reaches the tool at all. Nothing validates the arguments against your schema, with one exception: since 0.16.0 a whole-number float such as `3.0` is narrowed to the integer `3` for a top-level property declared `"type": "integer"` (or `["integer", "null"]`, but not alongside `number`), because JSON has one number type and models sometimes send `3.0`. Nested objects are left as sent. Otherwise, if the model sends `"quantity": "three"`, the closure receives exactly that, so validate what you read.
 
 ### Derived schemas: `FunctionTool::typed`
 
@@ -211,7 +211,7 @@ The schema it prints shows the rules:
 - Nested structs and enums are not inlined. They go into a top-level `definitions` map and are referenced with `$ref` (wrapped in `allOf` when the field has a description, `anyOf` with `null` when it is optional). Every provider converter forwards the schema unmodified, so this works wherever the provider accepts `$ref`; flatten the type if one does not.
 - The top-level `$schema` and `title` keys are removed.
 
-The schema is generated once, when the tool is built. When the model's arguments do not deserialise into the type, the tool returns `Error::Tool("invalid arguments for tool 'create_ticket': unknown variant ...")` instead of running the closure, and the model sees a failed call (see [what the model sees](#what-the-model-sees-when-a-tool-fails)). A result that fails to serialise is reported the same way.
+The schema is generated once, when the tool is built. Since 0.16.0 the keys of every object in a tool's schema, hand-written or derived, are sorted, so the serialised bytes (which providers use as a prompt-cache key) do not depend on which crates the build pulls in; arrays such as `required` keep their order. When the model's arguments do not deserialise into the type, the tool returns `Error::Tool("invalid arguments for tool 'create_ticket': unknown variant ...")` instead of running the closure, and the model sees a failed call (see [what the model sees](#what-the-model-sees-when-a-tool-fails)). A result that fails to serialise is reported the same way.
 
 ### Controlling the schema
 
