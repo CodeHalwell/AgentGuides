@@ -291,6 +291,7 @@
     "openai": "gpt-6.1-sol",
     "openai-flagship": "gpt-6-astra",
     "openai-small": "gpt-6-luna",
+    "openai-terra": "gpt-6.1-terra",
     "anthropic": "claude-sonnet-5-5",
     "anthropic-flagship": "claude-opus-5-5",
     "anthropic-small": "claude-haiku-5-5",
