@@ -47,6 +47,8 @@ print(result2.output)
 
 `RetryPromptPart` is deprecated (2.60). A retry that answers a tool call is now that call's `ToolReturnPart` with `outcome='retried'`; one that answers no call is a `RetryFeedbackPart`. Histories stored with the old part still load, as whichever of the two they meant, without a warning. `TextPart` has an optional `citations` list for providers that return them.
 
+An output tool's `ToolCallPart` and the `ToolReturnPart` that answers it carry `tool_kind='output'` (added in 2.78.0), so a test that compares them with `==` or a snapshot needs the field. To tell them from function-tool parts, use `is_output_tool_part(part)` from `pydantic_ai.output`.
+
 Every part has a `part_kind` discriminator; delta events (`TextPartDelta`, `ThinkingPartDelta`, `ToolCallPartDelta`) exist for streaming and carry `part_delta_kind`.
 
 ## `all_messages()` vs `new_messages()`

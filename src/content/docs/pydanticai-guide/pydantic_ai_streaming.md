@@ -436,6 +436,8 @@ async def main():
 asyncio.run(main())
 ```
 
+After `cancel()`, `get_output()` and `stream_output()` raise `UserError` when the stream was cut off before it produced an output, because there is no settled result to validate. Read what arrived from `stream.response` or `stream.all_messages()` instead.
+
 There is no `drain()` on `StreamedRunResult`; leaving the `async with` block early is enough to close it cleanly. (`drain()` does exist on the lower-level `AgentStream` you get from `ModelRequestNode.stream(ctx)` inside `agent.iter()`, where it discards the remaining events of that one response.)
 
 ## Accessing usage and identity after streaming
