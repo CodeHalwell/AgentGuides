@@ -216,6 +216,22 @@ async def block_account_takeover(ctx, agent, input_data) -> GuardrailFunctionOut
 agent = Agent(name="Support", input_guardrails=[block_account_takeover])
 ```
 
+### Guardrails after a handoff
+
+Agent input guardrails check the run's initial input. A handoff does not trigger the destination agent's input guardrails by default, so a guardrail on a specialist is skipped when a triage agent routes to it. Since 0.26.2, set `RunConfig.run_handoff_input_guardrails=True` to run them before the destination's first model call after each handoff. These checks block even when the guardrail is declared with `run_in_parallel=True`:
+
+```python
+from agents import RunConfig, Runner
+
+result = await Runner.run(
+    triage,
+    "I want a refund",
+    run_config=RunConfig(run_handoff_input_guardrails=True),
+)
+```
+
+A tripwire raises `InputGuardrailTripwireTriggered` and the destination's model is never called, although the source agent's tools and any `on_handoff` callback have already run. Run-level `RunConfig.input_guardrails` do not run again at the handoff. The option cannot be combined with `call_model_input_filter`, and a guarded handoff raises `UserError` if the destination uses `conversation_id`, starts from a `previous_response_id` or resumes server-managed history; use local history in those cases.
+
 Output guardrails always run after the agent has produced its final output, including in streamed runs, so they cannot stop tokens that have already been streamed to a user. Buffer the stream if that matters.
 
 ## Human-in-the-loop approvals
