@@ -101,6 +101,8 @@ Sessions belong to the `user_id` that created them. A run that names an existing
 
 The OpenAPI schema at `/openapi.json` is the authoritative list for your configuration; some routers only appear when the matching feature is enabled.
 
+**Files.** Pass `filesystem=FileSystem(...)` (or a list) to `AgentOS` and the files that agents keep with `Agent(filesystem=...)` become browsable: `GET /filesystem/namespaces` lists each namespace with its file count, size and the agents that use it, and `/filesystem/files`, `/filesystem/entries`, `/filesystem/content` and `/filesystem/search` list, read and search them. A store is also listed if an agent holds it and you did not pass it to `AgentOS`; passing it declares it explicitly. Checked with `TestClient` after an agent wrote a file through `write_file`: the namespace reported one file of six bytes and named both agents. See [Durable filesystem](/agno-guide/agno_comprehensive_guide/#durable-filesystem).
+
 ### Human-in-the-loop over HTTP
 
 A paused run comes back with `status: "PAUSED"`, its `requirements`, and `tools` entries with `requires_confirmation: true` (or `requires_user_input`, `external_execution_required`). Set `confirmed` (or fill the input fields, or `result`) on those entries and post the list back, as a JSON string in the `tools` field, to `/agents/{id}/runs/{run_id}/continue` with the same `session_id` and `user_id`:

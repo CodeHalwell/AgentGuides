@@ -438,7 +438,7 @@ print([(m.role, m.content) for m in agent.get_chat_history(session_id="chat-1")]
 
 If you pass no `session_id`, the agent generates one on its first run and keeps using it (`agent.session_id`), so one agent object is one conversation. Pass `session_id`/`user_id` per run to serve several users from one agent.
 
-History options: `num_history_runs` or `num_history_messages`, `max_tool_calls_from_history`, `read_chat_history=True` (a tool the model can call instead of always receiving history), `search_past_sessions=True` (tools to search and read the user's earlier sessions).
+History options: `num_history_runs` or `num_history_messages`, `max_tool_calls_from_history`, `read_chat_history=True` (a tool the model can call instead of always receiving history), `search_past_sessions=True` (tools to search and read the user's earlier sessions). `search_chat_history=True` (added in 3.3.0, on `Agent` and `Team`) gives the model a `search_chat_history(pattern, context_lines=2)` tool that searches the current session's user messages and replies; matches are labelled `[turn N user]` or `[turn N assistant]`, and the pattern is literal text with `|` between alternatives. It is useful when you keep history out of the context with `add_history_to_context=False`.
 
 ### Databases
 
@@ -731,6 +731,30 @@ In this release the agent's `search_knowledge_base(query)` tool calls the class'
 
   The model can then list the folder, grep it and read a whole file. `FileSystemKnowledge` paths are resolved inside `base_dir`; a path that escapes it (`../secret.txt`) is reported as not found.
 - The same applies to your own classes. Anything implementing `agno.knowledge.protocol.KnowledgeProtocol` (`build_context`, `get_tools`, `aget_tools`, and optionally `retrieve` / `aretrieve`) can be passed as `knowledge=`. The agent adds `build_context()` to the system message and uses `retrieve()` for `search_knowledge_base` and for `add_knowledge_to_context=True`; it does not call `get_tools()`, so register those functions with `tools=` as above.
+
+## Durable filesystem
+
+`Agent(filesystem=...)` gives the agent a small set of file tools backed by your database, so notes and documents survive across runs and sessions. Pass `True` to use the agent's own `db`, or an `agno.fs.FileSystem` (or a list of them) to choose the namespace and limits. Files in one `namespace` of one backend are shared by every agent that names it; a different namespace is fully isolated.
+
+```python
+from agno.agent import Agent
+from agno.db.sqlite import SqliteDb
+from agno.fs import FileSystem
+from agno.models.openai import OpenAIResponses
+
+db = SqliteDb(db_file="agent.db")
+notes = FileSystem(db, namespace="notes")  # max_file_bytes=1_000_000 and max_namespace_bytes=20_000_000 by default
+
+agent = Agent(
+    model=OpenAIResponses(id="%%model=openai%%"),
+    db=db,
+    filesystem=notes,
+)
+```
+
+The model is offered `list_files`, `read_file`, `search_content`, `write_file`, `append_file`, `replace_lines` and `move_file`. There is no delete tool unless you create the store with `allow_delete=True`; `read_only=True` removes the write tools, and `include_tools=[...]` picks a subset. `user_scoped=True`, or a `{user_id}` placeholder in the namespace, keeps each user's files apart. The same object has `read`, `write`, `list`, `search` and async `a`-prefixed variants, so your own code can read what the agent wrote. To browse the files over HTTP, pass the store to `AgentOS(filesystem=...)` (see [AgentOS](/agno-guide/agno_agentos/#the-main-endpoints)).
+
+Checked against %%version=agno%% with a scripted model and `SqliteDb`: the seven tools above were offered, a `write_file` call stored the file, and the namespace listed the file count and byte size. The model's own choices were scripted.
 
 ## Skills
 

@@ -84,7 +84,7 @@ asyncio.run(MigrationManager(db).up())
 print(db.get_runs(limit=5))
 ```
 
-AgentOS exposes the same as `POST /databases/{db_id}/migrate` and `POST /databases/all/migrate`. The 2 → 3 migration moves runs out of the session rows into `agno_runs` and adds `user_id` columns; it is non-destructive (the old column is kept until you call the adapter's `cleanup_legacy_runs_column()`), and per-user vector tables need a separate script from the Agno repository. Read the [v3 migration guide](https://docs.agno.com/other/v3-migration) before upgrading a production database.
+AgentOS exposes the same as `POST /databases/{db_id}/migrate` and `POST /databases/all/migrate`. The 2 → 3 migration moves runs out of the session rows into `agno_runs` and adds `user_id` columns; it is non-destructive (the old column is kept until you call the adapter's `cleanup_legacy_runs_column()`), and per-user vector tables need a separate script from the Agno repository. The 3.3.0 migration renames the Company tables (`agno_company_products` becomes `agno_company_goals`, `product_id` becomes `goal_id`) and adds an `owner_id` column to the compaction records, so run `MigrationManager(db).up()` after moving from 3.2.x if you use either feature. It was read from the migration's source and not run against a populated Company database. Read the [v3 migration guide](https://docs.agno.com/other/v3-migration) before upgrading a production database.
 
 ## Authentication and data isolation
 
