@@ -217,6 +217,10 @@ editorial = Team(
 )
 ```
 
+## Long conversations
+
+A team takes the same history settings as an agent, including `search_chat_history=True` (a tool that searches the session's earlier turns, added in 3.3.0) and, from 3.3.0, `compaction`. With `compaction=True` or `Compaction(compact_at_tokens=...)` and `add_history_to_context=True`, the leader's older history is folded into a summary once the context reaches the threshold, and the originals are archived. See [Session summaries and compaction](/agno-guide/agno_comprehensive_guide/#session-summaries-and-compaction) for the options. Checked with a scripted leader and a deliberately small threshold: after the fold the leader received a "Summary of earlier conversation (compacted)" message followed by the latest turn. Agno logged warnings because the threshold was lower than the team prompt, so pick a real one.
+
 ## Streaming
 
 `team.run(..., stream=True, stream_events=True)` yields team events (`TeamRunStarted`, `TeamToolCallStarted`, `TeamRunContent`, `TeamRunCompleted`, …) with member events interleaved while a member works (`stream_member_events=True` is the default; set it to `False` to see only the leader). In a two-level run the inner team's `TeamRunStarted`…`TeamRunCompleted` sit between the outer leader's `TeamToolCallStarted` and `TeamToolCallCompleted`. With `Team(show_members_responses=True)`, `print_response()` also prints member answers in the terminal.
