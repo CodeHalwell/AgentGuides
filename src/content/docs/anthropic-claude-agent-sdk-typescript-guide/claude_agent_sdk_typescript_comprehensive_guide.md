@@ -406,6 +406,8 @@ Order of evaluation: hooks → deny rules → permission mode → allow rules �
 | `'auto'` | Claude Code's classifier decides whether a call is safe |
 | `'bypassPermissions'` | Everything runs; also requires `allowDangerouslySkipPermissions: true` |
 
+With `'auto'`, the safety check is sometimes unavailable for a session, or gives no verdict on a call. The call is then refused without being judged unsafe, and the entry in the result message's `permission_denials` carries `auto_mode_unchecked` (`'no_check_in_session'` or `'no_verdict'`). Since 0.3.337 a run that ended with such a refusal finishes with `is_error: true` and `query()` throws; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to opt out and treat it as an ordinary denial.
+
 ### `canUseTool`
 
 ```typescript
@@ -458,7 +460,7 @@ const sandboxed: Options = {
 
 ## Hooks
 
-Hooks are async callbacks keyed by event. Each event takes a list of `HookCallbackMatcher`s; `matcher` filters by tool name (a regex such as `'Write|Edit'`). Events include `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `Notification` and `PermissionRequest` and, since 0.3.333, `PreSkillShellCommand`; `HOOK_EVENTS` exports the full list.
+Hooks are async callbacks keyed by event. Each event takes a list of `HookCallbackMatcher`s; `matcher` filters by tool name (a regex such as `'Write|Edit'`). Events include `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `UserPromptSubmit`, `SessionStart`, `SessionEnd`, `Stop`, `SubagentStart`, `SubagentStop`, `PreCompact`, `PostCompact`, `Notification` and `PermissionRequest`, since 0.3.333 `PreSkillShellCommand`, and since 0.3.335 `Interrupt` (its input has `source`, `reason` and `via`, saying who stopped a turn and how); `HOOK_EVENTS` exports the full list.
 
 ```typescript
 import { appendFile } from 'node:fs/promises';
