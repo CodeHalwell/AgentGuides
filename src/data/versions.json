@@ -1,6 +1,6 @@
 {
   "$comment": "The only place a current package version or model ID is written. Docs refer to an entry as %%version=<key>%% and the build fills it in (src/plugins/remark-versions.mjs). Bump with `node scripts/check-versions.mjs --latest --write`. \"name\" overrides the registry package name when two registries share one (npm langchain is keyed langchainjs). Model IDs: %%model=<role>%% (see models).",
-  "checked": "2026-12-07",
+  "checked": "2026-12-08",
   "packages": {
     "agent-framework": {
       "registry": "pypi",
@@ -136,12 +136,12 @@
     },
     "openai-agents": {
       "registry": "pypi",
-      "version": "0.26.1",
+      "version": "0.26.2",
       "guide": "openai-agents-sdk-guides"
     },
     "@openai/agents": {
       "registry": "npm",
-      "version": "0.23.0",
+      "version": "0.23.1",
       "guide": "openai-agents-sdk-typescript-guide"
     },
     "crewai": {

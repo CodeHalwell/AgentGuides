@@ -15,7 +15,7 @@ language: "python"
 
 - **Handoffs** — the active agent passes the whole conversation to a specialist, which then owns the reply. Good for routing (triage → billing).
 - **Agents as tools** — a manager agent calls specialists via `Agent.as_tool()` and keeps control of the final answer. Good for orchestration and synthesis.
-- **Guardrails** — input guardrails run on the first agent's input, output guardrails on the final agent's output; tool guardrails wrap individual function tools.
+- **Guardrails** — input guardrails run on the first agent's input (and on each handoff destination's input with `RunConfig(run_handoff_input_guardrails=True)`), output guardrails on the final agent's output; tool guardrails wrap individual function tools.
 - **Code orchestration** — chain `Runner.run` calls in Python (or `asyncio.gather` them) when the flow is deterministic.
 
 ## Handoffs vs agents as tools

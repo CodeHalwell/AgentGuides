@@ -509,7 +509,8 @@ screen you implement; ShellTool / ApplyPatchTool act on a machine you control.
 ```
 Runner.run(starting_agent, input)
    │
-   ├─ input guardrails ............ starting agent only (+ RunConfig.input_guardrails)
+   ├─ input guardrails ............ starting agent only (+ RunConfig.input_guardrails);
+   │                                handoff targets only if run_handoff_input_guardrails=True
    │
    ├─ for each function tool call:
    │     needs_approval ........... pause the run for a person (checked first by default)
