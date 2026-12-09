@@ -283,6 +283,26 @@ agent = Agent(
 Per-server options:
 - `tool_filter: ToolFilter` — allow/deny lists (`create_static_tool_filter(allowed_tool_names=..., blocked_tool_names=...)`) or a function (`create_dynamic_tool_filter`).
 - `cache_tools_list: bool` — memoise the tool listing for faster subsequent runs.
+- `auth: httpx.Auth` (`MCPServerHTTP` only; added in 1.15.48) — an `httpx.Auth` object run on every HTTP request, for servers that need per-request signing or token refresh rather than a fixed `headers` value. The field is excluded from serialisation and `repr`, so the credential does not appear in dumps of the config.
+
+```python
+import httpx
+from crewai.mcp import MCPServerHTTP
+
+
+class BearerAuth(httpx.Auth):
+    def __init__(self, token: str) -> None:
+        self.token = token
+
+    def auth_flow(self, request: httpx.Request):
+        request.headers["Authorization"] = f"Bearer {self.token}"
+        yield request
+
+
+server = MCPServerHTTP(url="https://tools.example.com/mcp", auth=BearerAuth("..."))
+```
+
+We checked that the config accepts the object and leaves it out of `repr` and `model_dump()`; we did not connect to a live server.
 
 ### An MCP server you can run locally
 
