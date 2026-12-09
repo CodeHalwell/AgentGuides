@@ -413,6 +413,16 @@ for step in agent.memory.steps:
 agent.replay()                        # pretty-print the last run
 ```
 
+Without `return_full_result`, the running totals are on `agent.monitor`:
+
+```python
+agent.run("Calculate 15 * 12")
+print(agent.monitor.get_total_token_counts())   # TokenUsage for the run so far
+print(agent.monitor.step_durations)             # seconds per step, in order
+```
+
+The monitor is cleared at the start of each `run()` that uses `reset=True`, so these figures cover one run. With `reset=False` they keep accumulating across the conversation. A model that does not report usage (a custom `Model` that leaves `token_usage` unset) contributes nothing to the token totals, though step durations are still recorded.
+
 ### Memory and steps
 
 An agent's memory is `agent.memory`, an `AgentMemory` holding the system prompt and a list of steps. Each `run()` appends to it (after clearing it, unless you pass `reset=False`). The step types are:
@@ -1114,6 +1124,7 @@ Historical changes that affect code you may find elsewhere:
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-09 | 1.26.0 | Added `agent.monitor` token totals and step durations (checked with a stub model). |
 | 2026-10-24 | 1.26.0 | Audited against the installed package. Corrected: the `InferenceClientModel` endpoint example (`base_url` alone raises), step callbacks given as a list (they run for `ActionStep` only), `GradioUI.launch()` (defaults to a public share link), Docker image rebuilds, and step counting from `RunResult.steps`. Added: memory and steps, planning, MCP details, local-executor limits, saving agents and tools, delegation behaviour and a `ToolCallingAgent` manager example. |
 | 2026-10-21 | 1.26.0 | Corrected where tools run under remote executors, the `LogLevel` values and the quantisation example; current, served model IDs; added the CLI, `from_mcp`, `visualize()`, `AgentImage`/`AgentAudio` and `PromptTemplates`. |
 | 2026-10-21 | 1.26.0 | Rewritten against the installed package. Removed fabricated APIs (`push_to_hub()` function, `load_agent`, `run(image=/audio=/video=)`, `VideoTranscriptionTool`, `TranscriptionTool`, `memory_size`, `timeout`, `AgentRunResult.success/errors/execution_time`, `Model.generate_text`), the `"wasm"` executor, invented efficiency figures and placeholder text. Corrected `HfApiModel` history (removed in 1.19.0, not 1.24.0) and the default-model change (1.23.0). Added `RunResult`, streaming events, final-answer checks, step callbacks, MCP, executors and version notes. |
