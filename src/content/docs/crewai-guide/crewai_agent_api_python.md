@@ -69,6 +69,7 @@ Fields defined on `BaseAgent` — the ones you'll touch most:
 | `embedder` | `EmbedderConfig \| None` | `None` | Embedder for the agent's own knowledge collection. |
 | `knowledge_sources` | `list[BaseKnowledgeSource] \| None` | `None` | Per-agent knowledge (see Knowledge page). |
 | `knowledge_config` | `KnowledgeConfig \| None` | `None` | Limits/threshold for knowledge retrieval. |
+| `tools_requiring_approval` | `list[str]` | `[]` | Names of tools (with or without their MCP server prefix) that run only after a person approves the call. In a conversation turn the agent pauses until the call is answered; the conversation must be answered with `resume()` before another message is sent. Documented from the field description and source; we did not run an approval round trip. |
 | `mcps` | `list[str \| MCPServerConfig] \| None` | `None` | MCP server references — URL, bare slug, or config object. `"server#tool"` filters to one tool. |
 | `apps` | `list[str] \| None` | `None` | CrewAI Platform app integrations (e.g. `"gmail"`, `"gmail/send_email"`). |
 | `a2a` | `A2AConfig \| A2AClientConfig \| A2AServerConfig \| list[A2AConfig \| A2AClientConfig \| A2AServerConfig] \| None` | `None` | Agent-to-Agent config (remote agents). |
