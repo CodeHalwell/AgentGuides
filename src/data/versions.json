@@ -156,7 +156,7 @@
     },
     "ag2": {
       "registry": "pypi",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "guide": "ag2-guide"
     },
     "autogen": {
