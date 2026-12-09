@@ -327,6 +327,28 @@ async def describe() -> None:
 
 Support depends on the provider and model.
 
+### Uploading files
+
+`FilesAPI` wraps a provider's file store so that a large document is uploaded once and referenced by ID in later requests. Build it from a model config; `upload`, `read`, `list` and `delete` are all async. `upload` takes `data=` (bytes) with a `filename=`, or `path=`, and returns an `UploadedFile` whose `file_id` goes into `DocumentInput(file_id=...)` or `ImageInput(file_id=...)`:
+
+```python
+from ag2 import Agent, DocumentInput, FilesAPI
+from ag2.config import OpenAIConfig
+
+config = OpenAIConfig(model="%%model=openai-small%%")
+files = FilesAPI(config)
+agent = Agent("analyst", prompt="Answer from the document.", config=config)
+
+
+async def ask_about_report() -> None:
+    uploaded = await files.upload(path="q3-report.pdf", purpose="user_data")
+    reply = await agent.ask("Summarise the risks.", DocumentInput(file_id=uploaded.file_id))
+    print(reply.body)
+    await files.delete(uploaded.file_id)
+```
+
+Which providers offer a files client, and which `purpose` values they accept, varies; a config without one raises `FilesAPIUnsupportedError`. Extra keyword arguments to `upload` are passed to the provider's client.
+
 ## Human in the loop
 
 ```python
@@ -552,6 +574,37 @@ asyncio.run(main())
 ```
 
 `approval_required()` accepts `message=`, `denied_message=`, `timeout=` and `allow_always=`. A denied call returns `denied_message` to the model as the tool result. Answering `always` skips the question for later calls of the same tool in that conversation. `LoopDetector` emits a warning alert after `repeat_threshold` consecutive identical tool calls; it does not stop the turn, so a policy that should stop it belongs in middleware or the tool. Built-in observers (`LoopDetector`, `TokenMonitor`) and any `BaseObserver` take `timeout=` (seconds, default `None`), a per-call limit on the observer's `process` method.
+
+## Plugins
+
+A `Plugin` bundles a prompt, tools, middleware, observers, dependencies, variables and a human-input hook so that several agents can share them. It takes the same arguments as `Agent`, minus `config`, and has the same `@plugin.tool`, `@plugin.prompt` and `@plugin.observer` decorators. Pass it to an agent with `plugins=[...]`; its contributions are added to the agent's own when the agent is built.
+
+```python
+import asyncio
+from typing import Annotated
+
+from ag2 import Agent, Plugin, Variable
+from ag2.events import ToolCallEvent
+from ag2.testing import TestConfig
+
+orders = Plugin(prompt="Always quote the order id.", variables={"region": "eu"})
+
+
+@orders.tool
+def lookup(order_id: str, region: Annotated[str, Variable()]) -> str:
+    """Look up an order."""
+    return f"order {order_id} ({region}): shipped"
+
+
+support = Agent(
+    "support",
+    plugins=[orders],
+    config=TestConfig(ToolCallEvent(name="lookup", arguments='{"order_id": "42"}'), "Order 42 has shipped."),  # use a real config in practice
+)
+print(asyncio.run(support.ask("Where is order 42?")).body)
+```
+
+A plugin is a source of contributions only; it cannot be run itself. Use one when the same tool set or policy belongs on more than one agent, such as an audit observer for every agent in a team.
 
 ## Knowledge, memory and compaction
 

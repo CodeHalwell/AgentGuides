@@ -101,6 +101,7 @@ async def main() -> None:
 asyncio.run(main())
 ```
 
+- `UsageReport` gives `total` plus breakdowns `by_model`, `by_provider` and `by_kind` (the stage that spent the tokens), and `records` for the individual entries. Usage from delegated sub-agents keeps its original model and provider, so per-model cost is not lost when work is handed off. Fields are `None` when a provider reports nothing, and a `TestConfig` run reports no usage.
 - `capture_content=False` keeps prompts, completions and tool arguments out of spans. The default (`True`) records them.
 - Subscribe to typed events on a `MemoryStream` (tool calls, model responses, human-input requests, compaction) for audit logs and UIs.
 - `observers=[TokenMonitor(...), LoopDetector(...)]` alert on runaway token use and repeated tool calls. `MetricsMiddleware` (extra `metrics`) exports metrics. See [Middleware and observers](/ag2-guide/ag2_comprehensive_guide/#middleware-and-observers).
