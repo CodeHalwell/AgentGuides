@@ -227,4 +227,26 @@ nodes = pipeline.run(documents=documents)
 pipeline.persist("./pipeline_storage")   # pipeline.load("./pipeline_storage") next time
 ```
 
+Re-running with an unchanged document returns no nodes; a document with the same ID but different text is re-processed. When a `vector_store` is also attached, the pipeline writes to it and the docstore together. The `docstore_strategy` argument controls what happens to a document ID that has been seen before:
+
+| Strategy | Behaviour |
+| --- | --- |
+| `DocstoreStrategy.UPSERTS` (default) | Re-processes documents whose hash changed and replaces their old nodes |
+| `DocstoreStrategy.DUPLICATES_ONLY` | Skips documents whose hash has been seen; changed documents are processed as new, and their old nodes are not removed |
+| `DocstoreStrategy.UPSERTS_AND_DELETE` | As `UPSERTS`, and also deletes stored documents missing from the current run, so pass the full document set each time |
+
+```python
+from llama_index.core.ingestion import DocstoreStrategy
+from llama_index.core.vector_stores import SimpleVectorStore
+
+pipeline = IngestionPipeline(
+    transformations=[SentenceSplitter(chunk_size=512, chunk_overlap=0)],
+    docstore=SimpleDocumentStore(),
+    vector_store=SimpleVectorStore(),
+    docstore_strategy=DocstoreStrategy.UPSERTS_AND_DELETE,
+)
+```
+
+`SentenceSplitter` raises a `ValueError` if `chunk_overlap` (default 200) exceeds `chunk_size`, which matters when you use small chunks.
+
 Use stable document IDs (`SimpleDirectoryReader(filename_as_id=True)`) so that changed files are upserted rather than duplicated. Remote cache and docstore backends (Redis, MongoDB, Postgres) are available as separate integration packages.
