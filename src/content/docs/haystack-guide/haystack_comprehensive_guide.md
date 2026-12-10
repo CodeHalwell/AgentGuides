@@ -507,6 +507,9 @@ print([d.content for d in store.filter_documents(filters=recent_english)])
 - **Filter policy.** Retrievers accept `filters` at construction and at run time. By default (`FilterPolicy.REPLACE`) the run-time filters replace the constructor's; pass `filter_policy=FilterPolicy.MERGE` (from `haystack.document_stores.types`) to combine them instead.
 - **Scores.** `InMemoryBM25Retriever` uses the `BM25L` variant by default (`bm25_algorithm` on the store also accepts `BM25Okapi` and `BM25Plus`). `InMemoryEmbeddingRetriever` scores with the store's `embedding_similarity_function`, `"dot_product"` unless you choose `"cosine"`. Scores from different retrievers are not comparable, which is why the example fuses by rank.
 - **Persistence.** The in-memory store lives in the process. `store.save_to_disk(path)` and `InMemoryDocumentStore.load_from_disk(path)` write and restore it as JSON, embeddings included; use an integration store when several processes need the same data.
+- **Joiner modes.** `DocumentJoiner(join_mode=...)` takes `"concatenate"` (the default; keeps the highest score for a duplicate ID), `"merge"` (a weighted sum of each document's scores, with equal `weights` unless you pass them), `"reciprocal_rank_fusion"` and `"distribution_based_rank_fusion"`. Use a rank-based mode when the inputs' scores are on different scales. `top_k` truncates the result and `sort_by_score=False` keeps the input order. With two inputs where `y` appears in both, `merge` gives `y` the average of its two scores, while `reciprocal_rank_fusion` rewards it for appearing high in both lists.
+- **`FilterRetriever`.** Returns whatever `filter_documents` matches, with no query and no scoring. Filters given to `run` replace those given at construction, and with neither it returns every document. It is the right retriever for "all documents for this tenant" or for fetching known IDs inside a pipeline.
+- **Multiple queries.** `MultiQueryEmbeddingRetriever(retriever=..., query_embedder=..., max_workers=3)` is the embedding counterpart of `MultiQueryTextRetriever` (see [Query expansion](#query-expansion)).
 - **Experimental helpers.** `TextEmbeddingRetriever` (wraps a text embedder and an embedding retriever into one component) and `MultiRetriever` (runs several text retrievers in parallel and merges their results) are in `haystack.components.retrievers`. `MultiRetriever` is marked experimental in the source and may change without a deprecation cycle.
 
 #### Chunking, context windows and routing
@@ -598,6 +601,29 @@ print({name: [d.content for d in items] for name, items in lengths.items()})
 # {'short_documents': ['hi', None], 'long_documents': ['a much longer piece of text']}
 ```
 
+#### Converters for JSON and CSV
+
+`JSONConverter` turns JSON into documents using a [jq](https://jqlang.github.io/jq/) expression, so it needs `pip install jq`. `jq_schema` selects what becomes a document (`.items[]` gives one per element). `content_key` names the field used as content and `extra_meta_fields` (a set of keys, or `"*"` for all) copies other fields into `meta`. Without `content_key`, only scalar values become documents; objects are skipped with a warning, so an `.items[]` schema over objects returns nothing.
+
+`CSVToDocument` has two modes. The default `conversion_mode="file"` makes one document holding the raw text. `conversion_mode="row"` makes one document per row, and then `run` requires `content_column`; the other columns go into `meta` along with `row_number`.
+
+```python
+import json
+
+from haystack.components.converters import CSVToDocument, JSONConverter
+from haystack.dataclasses import ByteStream
+
+payload = {"items": [{"title": "A", "body": "alpha", "year": 2024}, {"title": "B", "body": "beta", "year": 2025}]}
+converter = JSONConverter(jq_schema=".items[]", content_key="body", extra_meta_fields={"title", "year"})
+print([(d.content, dict(sorted(d.meta.items()))) for d in converter.run(sources=[ByteStream.from_string(json.dumps(payload))])["documents"]])
+# [('alpha', {'title': 'A', 'year': 2024}), ('beta', {'title': 'B', 'year': 2025})]
+
+csv_source = ByteStream.from_string("name,text\nann,hello\nbob,world\n")
+rows = CSVToDocument(conversion_mode="row").run(sources=[csv_source], content_column="text")["documents"]
+print([(d.content, d.meta) for d in rows])
+# [('hello', {'row_number': 0, 'name': 'ann'}), ('world', {'row_number': 1, 'name': 'bob'})]
+```
+
 #### Structure-aware splitters
 
 `DocumentSplitter` cuts by a fixed unit, which can slice through a paragraph or a section. Two splitters respect the document's structure instead.
@@ -620,6 +646,37 @@ for chunk in chunks:
 ```
 
 `header` and `parent_headers` make useful filters or prompt context. `keep_headers=False` strips the heading from the chunk text, and `secondary_split` (`"word"`, `"passage"`, `"period"` or `"line"`, with `split_length`) breaks up sections that are still too long.
+
+`EmbeddingBasedDocumentSplitter` cuts where the topic changes. It splits the text into sentences, embeds groups of `sentences_per_group`, and breaks wherever the cosine distance between neighbouring groups is above the `percentile` of all distances in that document. Pieces shorter than `min_length` characters are merged, and pieces longer than `max_length` are split again. It takes any document embedder, needs `pip install nltk` and the `punkt_tab` data, and costs one embedding call per sentence group at indexing time. Call `warm_up()` before running it on its own. The stub embedder below marks sentences about cats:
+
+```python
+from haystack import Document, component
+from haystack.components.preprocessors import EmbeddingBasedDocumentSplitter
+
+
+@component
+class CatEmbedder:
+    @component.output_types(documents=list[Document])
+    def run(self, documents: list[Document]):
+        out = []
+        for d in documents:
+            is_cat = any(w in d.content.lower() for w in ("cat", "kitten"))
+            out.append(Document(content=d.content, meta=d.meta, embedding=[1.0, 0.0] if is_cat else [0.0, 1.0]))
+        return {"documents": out}
+
+
+text = "Cats purr. A cat naps. Kittens play. A cat hunts. Stocks fell today. Markets were volatile. Bonds rallied. Rates held."
+splitter = EmbeddingBasedDocumentSplitter(
+    document_embedder=CatEmbedder(), sentences_per_group=1, percentile=0.8, min_length=10, max_length=500
+)
+splitter.warm_up()
+for chunk in splitter.run(documents=[Document(content=text)])["documents"]:
+    print(repr(chunk.content))
+# 'Cats purr. A cat naps. Kittens play. A cat hunts. '
+# 'Stocks fell today. Markets were volatile. Bonds rallied. Rates held.'
+```
+
+Two conveniences for plain text. `DocumentPreprocessor` is a `DocumentSplitter` followed by a `DocumentCleaner` in one component; its constructor takes both components' arguments (`split_by`, `split_length`, `remove_substrings`, `unicode_normalization` and so on), so an indexing pipeline needs one node instead of two. `TextCleaner` is the same idea for plain strings rather than documents: `TextCleaner(remove_regexps=[r"\[\d+\]"], convert_to_lowercase=True, remove_punctuation=True).run(texts=["Hello, World[1]!"])` returns `{"texts": ["hello world"]}`. Its docstring positions it for evaluation, where you normalise answers before comparing them.
 
 Source code and spreadsheets have their own tools. `PythonCodeSplitter` cuts Python at function, class and method boundaries rather than at a line count. It aims for between `min_effective_lines` and `max_effective_lines` (20 and 100 by default) per chunk, so short files stay in one document. Each chunk's metadata records `start_line`, `end_line`, `unit_kinds` (such as `function` or `method`) and `split_id`. `CSVDocumentCleaner` drops empty rows and columns from CSV text (`remove_empty_rows`, `remove_empty_columns`) and can skip leading rows or columns with `ignore_rows` and `ignore_columns`. `CSVDocumentSplitter` and `CSVDocumentCleaner` need `pip install pandas`.
 
@@ -1828,7 +1885,72 @@ print([d.content for d in multi.run(queries=queries)["documents"]])
 # ['cat food guide', 'feline diet tips']
 ```
 
-Replace the stub with a real chat generator in practice. `MultiQueryTextRetriever.run` also takes `retriever_kwargs` (for example `{"filters": ...}`), which are passed to every call. Follow it with a joiner or ranker if you need documents deduplicated or reordered.
+Replace the stub with a real chat generator in practice. For dense retrieval, `MultiQueryEmbeddingRetriever` does the same with a text embedder: it embeds each query, runs the embedding retriever once per query on a thread pool (or concurrently under `run_async`, bounded by `max_workers`), removes duplicates and returns the documents sorted by score, highest first.
+
+```python
+from haystack import Document, component
+from haystack.components.retrievers import MultiQueryEmbeddingRetriever
+from haystack.components.retrievers.in_memory import InMemoryEmbeddingRetriever
+from haystack.document_stores.in_memory import InMemoryDocumentStore
+
+VOCAB = ["cat", "dog", "bond"]
+embed = lambda text: [float(w in text.lower()) for w in VOCAB]
+
+
+@component
+class StubTextEmbedder:
+    @component.output_types(embedding=list[float])
+    def run(self, text: str):
+        return {"embedding": embed(text)}
+
+
+store = InMemoryDocumentStore(embedding_similarity_function="cosine")
+store.write_documents([Document(content=t, embedding=embed(t)) for t in ["cat food", "dog walks", "bond yields"]])
+multi_dense = MultiQueryEmbeddingRetriever(
+    retriever=InMemoryEmbeddingRetriever(document_store=store, top_k=1), query_embedder=StubTextEmbedder(), max_workers=2
+)
+print([d.content for d in multi_dense.run(queries=["my cat", "dog", "cat again"])["documents"]])
+# ['cat food', 'dog walks']
+```
+
+`MultiQueryTextRetriever.run` also takes `retriever_kwargs` (for example `{"filters": ...}`), which are passed to every call. Follow it with a joiner or ranker if you need documents deduplicated or reordered.
+
+### Extracting metadata with an LLM
+
+`LLMMetadataExtractor` runs a prompt over each document and writes the JSON the model returns into `meta`. The prompt must use exactly one variable, `document` (for example `{{ document.content }}`), and `expected_keys` lists the keys the reply must contain. Documents are processed on a thread pool (`max_workers=3`). `page_range` limits extraction to chosen pages of documents that use form-feed page breaks.
+
+A reply that is not valid JSON, or lacks an expected key, does not stop the run when `raise_on_failure=False` (the default). The document goes to `failed_documents` instead, with `metadata_extraction_error` and `metadata_extraction_response` in its `meta`, so you can retry it with a stronger model or a corrective prompt. The generator has to be configured to return JSON; with `OpenAIResponsesChatGenerator` that means a `json_schema` text format in `generation_kwargs`.
+
+```python
+import json
+
+from haystack import Document, component
+from haystack.components.extractors import LLMMetadataExtractor
+from haystack.dataclasses import ChatMessage
+
+
+@component
+class StubGenerator:
+    @component.output_types(replies=list[ChatMessage])
+    def run(self, messages: list[ChatMessage], generation_kwargs: dict | None = None):
+        if "broken" in messages[0].text:
+            return {"replies": [ChatMessage.from_assistant("not json")]}
+        return {"replies": [ChatMessage.from_assistant(json.dumps({"topic": "billing", "language": "en"}))]}
+
+
+extractor = LLMMetadataExtractor(
+    prompt="Return JSON with topic and language for:\n{{ document.content }}",
+    chat_generator=StubGenerator(),
+    expected_keys=["topic", "language"],
+)
+result = extractor.run(documents=[Document(content="Refund policy"), Document(content="broken doc")])
+print([d.meta for d in result["documents"]])
+# [{'topic': 'billing', 'language': 'en'}]
+print(list(result["failed_documents"][0].meta))
+# ['metadata_extraction_error', 'metadata_extraction_response']
+```
+
+Extracted fields are ordinary metadata, so they work with the filters, `MetadataRouter` and `MetaFieldRanker` described above. Extraction is one model call per document, so run it at indexing time, not per query.
 
 ### Extracting a value from model output
 
@@ -1935,6 +2057,7 @@ agent = Agent(chat_generator=OpenAIChatGenerator(), tools=[get_weather])
 |------|---------|---------|
 | %%versions-checked%% | %%version=haystack-ai%% | Rewritten for Haystack 3: every example now uses `Agent(chat_generator=..., ...)` and `agent.run(messages=...)`; removed fabricated APIs (`Agent(llm=...)`, `run(query=..., max_iterations=...)`, `Pipeline.from_yaml/to_yaml`, `haystack.cloud`, `.output`/`.input` sockets); integrations moved to `haystack_integrations.*`; `ToolInvoker` section replaced by migration notes; added state, hooks, HITL, `AgentTool`, `SuperComponent`, `stream()`; examples checked against the installed package with `MockChatGenerator`. Re-audited: added sections on document stores and retrievers, branching and concurrent pipelines, a runnable MCP server example and a custom human-in-the-loop UI; documented component serialisation behaviour. Added chunking and routing: `SentenceWindowRetriever`, `HierarchicalDocumentSplitter` with `AutoMergingRetriever`, `MetadataRouter` and `FileTypeRouter`. Added `OutputAdapter`. |
 | %%versions-checked%% | %%version=haystack-ai%% | Added `DocumentTypeRouter`, `DocumentLengthRouter`, `PythonCodeSplitter`, `CSVDocumentCleaner`, `MetaFieldGroupingRanker`, query expansion (`QueryExpander`, `MultiQueryTextRetriever`) and `RegexTextExtractor`. |
+| %%versions-checked%% | %%version=haystack-ai%% | Added `DocumentJoiner` modes, `FilterRetriever`, `MultiQueryEmbeddingRetriever`, `EmbeddingBasedDocumentSplitter`, `DocumentPreprocessor`, `TextCleaner`, `LLMMetadataExtractor`, `JSONConverter` and `CSVToDocument`. |
 | 2026-11-19 | 3.5.0 | Added `MarkdownHeaderSplitter`, `RecursiveDocumentSplitter`, `MetaFieldRanker`, `LostInTheMiddleRanker` and `JsonSchemaValidator`. |
 | 2026-11-12 | 3.5.0 | `StructuredOutputHook` and `StepBudgetReminderHook` (in the advanced agents page); 3.5 upgrade notes; `max_agent_steps` added to the reserved state keys. |
 | 2026-10-21 | 3.4.1 | Python 3.11+; context management (`CompactionHook`, `ToolResultOffloadHook`, `TokenBudgetHook`), `SkillToolset`, images and files; `inputs_from_state` security note and the full reserved-keys list; multi-agent and resilience material each moved to one home; three migration rows added. |
