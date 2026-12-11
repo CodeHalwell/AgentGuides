@@ -192,6 +192,8 @@ cd SalesAnalyst
 
 `agentcore create --help` lists the templates: `agent-python-strands` (and `-container` and `-box` variants), `agent-python-langchain`, `agent-python-minimal`, `agent-typescript-strands`, `agent-typescript-vercel`, `a2a-python-strands`, `agui-python-strands`, `mcp-python-fastmcp` and `empty`. Since CLI 1.6.0, `agentcore create` also takes `--containment`, which is `contained` by default (egress only through the agent's Box gateway) or `private-vpc` (no internet path); it is aimed at the `-box` template, and This was read from `--help` and not deployed. Without `--template` you get an empty project, which is where managed harnesses (below) start. The Strands templates also declare an AgentCore Memory resource, `agentMemory`, and the generated code reads its ID from `MEMORY_AGENTMEMORY_ID`, which the CLI injects on deploy.
 
+Most templates have a `-box` variant (`agent-python-langchain-box`, `agent-python-minimal-box`, `a2a-python-strands-box`, `agui-python-strands-box`), and the Strands ones also have a `-box-container` variant. `environment-python-bma` is an execution environment for Bedrock Managed Agents, not a general agent template. Pass `--skip-install` to leave dependency installation (`npm install`, `uv sync`) for later and `--skip-git` to skip `git init`.
+
 To **bring your own code**, such as the entrypoint above, add a runtime to a project:
 
 ```bash
@@ -213,7 +215,7 @@ agentcore invoke --runtime analyst \
   --payload '{"prompt": "Analyse monthly sales trends for Q4"}'
 ```
 
-`--session-id` must be at least 33 characters. See [Environments and CI/CD](/amazon-bedrock-agents-guide/python/bedrock_agents_production_guide/#environments-and-cicd) for several targets and pipelines. `agentcore add memory|gateway|credentials|runtime-endpoint|evaluator|online-eval` adds more resources to an existing project, `agentcore status` shows what is deployed, and `agentcore migrate` converts a project created by a 0.x CLI to the current format while keeping its deployed resources.
+`agentcore dev` runs in `headless` mode by default and also takes `--port` for the development server, `--ui-port` for the Agent Inspector (with `--mode browser`) and `--no-traces` to turn off local OpenTelemetry trace collection. `--session-id` must be at least 33 characters. See [Environments and CI/CD](/amazon-bedrock-agents-guide/python/bedrock_agents_production_guide/#environments-and-cicd) for several targets and pipelines. `agentcore add memory|gateway|credentials|runtime-endpoint|evaluator|online-eval` adds more resources to an existing project, `agentcore status` shows what is deployed, and `agentcore migrate` converts a project created by a 0.x CLI to the current format while keeping its deployed resources.
 
 Invoke the deployed runtime from any Python code with boto3:
 
