@@ -246,7 +246,7 @@
     },
     "boto3": {
       "registry": "pypi",
-      "version": "1.44.18",
+      "version": "1.44.23",
       "guide": "amazon-bedrock-agents-guide"
     },
     "bedrock-agentcore": {
@@ -282,7 +282,7 @@
     },
     "@aws/agentcore": {
       "registry": "npm",
-      "version": "1.6.0",
+      "version": "1.7.0",
       "guide": "amazon-bedrock-agents-guide"
     }
   },
