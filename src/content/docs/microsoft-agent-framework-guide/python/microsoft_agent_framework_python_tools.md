@@ -723,6 +723,32 @@ if __name__ == "__main__":
 
 The `mcp` package is installed with `agent-framework-core[all]` (and so with `agent-framework`); with a bare `agent-framework-core`, `as_mcp_server()` raises `ModuleNotFoundError` telling you to install it. Serving over streamable HTTP is shown on the [MCP page](/microsoft-agent-framework-guide/python/microsoft_agent_framework_python_mcp/#serving-over-http). Since 1.23.0 the `mcp` package is version 2.x; the stdio example above runs unchanged.
 
+## Local shell tool
+
+The pre-release `agent-framework-tools` package (`pip install agent-framework-tools`) provides `LocalShellTool`, which runs commands on the host, and `DockerShellTool`, which runs them in a container. Both live in `agent_framework_tools.shell`. `LocalShellTool.as_function()` returns a `FunctionTool` called `run_shell`; pass it through `client.get_shell_tool(func=...)` so providers with a native shell tool use it.
+
+```python
+import asyncio
+from agent_framework_tools.shell import LocalShellTool, ShellPolicy
+
+async def main() -> None:
+    policy = ShellPolicy(denylist=[r"\bcurl\b"])
+    async with LocalShellTool(workdir="/tmp/work", policy=policy, timeout=10) as shell:
+        result = await shell.run("echo hello")
+        print(result.stdout, result.exit_code)   # hello 0
+        run_shell = shell.as_function()          # FunctionTool, approval_mode="always_require"
+
+asyncio.run(main())
+```
+
+Points that matter in practice:
+
+- **Approval is the security boundary.** The tool defaults to `approval_mode="always_require"`. Setting `"never_require"` raises `ValueError` unless you also pass `acknowledge_unsafe=True`. `ShellPolicy` (`denylist`, `allowlist`, `custom`) only filters command text. A rejected command raises `ShellCommandError`.
+- **Persistent or stateless.** The default `mode="persistent"` keeps one shell process, so `export` carries across calls. Use one tool per user session. `mode="stateless"` starts a process per call and is the one to share.
+- **`workdir` is a starting point, not a sandbox.** In persistent mode each command begins in `workdir` again unless you pass `disable_workdir_reset_on_each_call=True`. A command can still read or write anywhere the process can. For real isolation use `DockerShellTool`.
+- **Full paths since 1.27.0.** A configured `shell=` (or `AGENT_FRAMEWORK_SHELL`) and `DockerShellTool(docker_binary=...)` need full paths, and relative `PATH` entries are dropped. With `clean_env=True` on Linux or macOS, supply a `PATH` with at least one absolute directory. The old `confine_workdir` option was removed; omit it for the default behaviour, or use `disable_workdir_reset_on_each_call=True` in place of `confine_workdir=False`.
+- **Limits.** `timeout` defaults to 30 seconds, and `max_stdout_bytes` and `max_stderr_bytes` to 64 KiB each. `on_command` receives every command that passes policy, which suits an audit log.
+
 ## Patterns
 
 **Tenant-scoped data.** Pass `function_invocation_kwargs={"tenant_id": ...}` to `run()` and read `ctx.kwargs` in the tool. The tool's schema stays tenant-agnostic and the model cannot change the tenant.
@@ -737,5 +763,6 @@ The `mcp` package is installed with `agent-framework-core[all]` (and so with `ag
 
 | Date | Version | Changes |
 |---|---|---|
+| 2026-12-14 | 1.27.0 | Added the local shell tool section (`LocalShellTool`, `ShellPolicy`, approval and the 1.27.0 full-path requirements). |
 | 2026-10-25 | 1.23.0 | `MCPWebsocketTool` dropped from the accepted tool types (the transport was removed); the HTTP serving link now points to a working example. |
 | 2026-10-24 | 1.22.0 | Corrected the error behaviour (the model sees "Error: Function failed." unless `include_detailed_errors=True`), the approval flow (no `responses=` argument on `Agent.run`), the meaning of `kind` (only `"shell"` is interpreted), `Content.from_error` parameters and the tool-loop configuration table (added `max_duration_seconds`, `allow_concurrent_invocation`, `disable_approval_response_binding`). Added sync-in-thread behaviour, the default result conversion table, provider-hosted tools and runnable examples throughout. Removed an invented "streaming tool outputs" section and the workflow executor and visualisation sections, which were wrong (return values of `@executor` functions are not sent downstream) and are covered on the comprehensive guide. |
