@@ -49,6 +49,7 @@ All hooks live on `hooks.on.*`:
 |---|---|
 | **Run lifecycle** | `before_run`, `after_run`, `run` (wrap), `run_error` |
 | **Node lifecycle** | `before_node_run`, `after_node_run`, `node_run` (wrap), `node_run_error` |
+| **History** | `process_history` |
 | **Model request** | `before_model_request`, `after_model_request`, `model_request` (wrap), `model_request_error` |
 | **Tool preparation** | `prepare_tools`, `prepare_output_tools` |
 | **Tool validation** | `before_tool_validate`, `after_tool_validate`, `tool_validate` (wrap), `tool_validate_error` |
@@ -203,6 +204,27 @@ try:
 except HookTimeoutError as exc:   # an AgentRunError and a TimeoutError
     print('hook timed out:', exc)
 ```
+
+## `process_history` — rewrite the history before a request
+
+`process_history` runs once per request step, before the model call, with the messages the request would send. What it returns is sent and also replaces the run's message history, so later requests and `all_messages()` start from it. Use it to filter, redact or trim; to change only what one request sends, use `before_model_request`. [`ProcessHistory`](/pydanticai-guide/pydantic_ai_message_history/) is the same hook taking a plain function.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import Hooks
+
+hooks = Hooks()
+
+
+@hooks.on.process_history
+async def keep_last_two(ctx, messages):
+    return messages[-2:]
+
+
+agent = Agent('openai:%%model=openai%%', capabilities=[hooks])
+```
+
+Each capability's `process_history` runs just before its own `before_model_request`, in capability order. Every attempt in the step (for instance each model `ModelFallback` tries) is sent the same processed history. Return new message objects (for instance with `dataclasses.replace`) rather than mutating the ones passed in. Under durable execution it runs in workflow code and again on replay, so keep it deterministic. Added in 2.80.0; checked with a `FunctionModel` that records how many messages it receives.
 
 ## `RetryModelRequest` — retry a model request without telling the model
 
