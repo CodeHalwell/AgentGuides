@@ -226,8 +226,19 @@ agent = Agent(
 - Each attempt re-runs `prepare_model_request` for the model about to serve it. `before_model_request` and `wrap_model_request` run once, and the model never sees a retry prompt.
 - `sticky=True` keeps a conversation that fell back on the model that answered, in later steps and in later runs that continue the message history. That keeps the provider's prompt cache warm and avoids asking the failing model first every step.
 - Response handlers in `fallback_on` apply to non-streamed requests only. A streamed response has already reached the caller by the time it could be judged, so it is accepted with a `UserWarning`. A stream that fails to open, or errors before its first event, still falls back.
+- `passes=N` sends a request through the whole chain up to `N` times (the first time included), starting again from the first model after a backoff of `initial_delay` seconds that doubles up to `max_delay`. It only runs another pass if at least one model failed with a transient error (`TRANSIENT_MODEL_ERRORS`: rate limit, unavailable, server, connection or empty response). A pass that failed only on authentication errors or refusals would fail the same way again, so it is not repeated. Once the last pass fails, you get the same `FallbackExceptionGroup` a single pass would raise, holding the errors of every pass. Added in 2.80.0.
 
-Checked with two `FunctionModel`s, the first raising `ModelOverloadedError`: the run returns the second model's answer.
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import ModelFallback
+
+agent = Agent(
+    'openai:%%model=openai%%',
+    capabilities=[ModelFallback('anthropic:%%model=anthropic%%', passes=3, initial_delay=1.0, max_delay=30.0)],
+)
+```
+
+Checked with two `FunctionModel`s, the first raising `ModelOverloadedError`: the run returns the second model's answer. With `passes=3` and both models failing with `ModelUnavailableError` until their third call, the run succeeds on the third pass; with `passes=2` it raises `FallbackExceptionGroup`.
 
 ## `FallbackModel` — wrap primaries with backups
 

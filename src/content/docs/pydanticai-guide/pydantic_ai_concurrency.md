@@ -19,7 +19,9 @@ There are two places to attach a limit:
 | `Agent(..., max_concurrency=...)` | Concurrent **runs** of that agent (each `run` / `run_sync` / `run_stream` / `iter` holds a slot for its whole duration). |
 | `limit_model_concurrency(model, ...)` (returns a `ConcurrencyLimitedModel`) | Concurrent **model requests** through that model, across every agent that uses it. |
 
-Both accept any `AnyConcurrencyLimit`: an `int`, a `ConcurrencyLimit`, a shared `ConcurrencyLimiter` instance, or `None`. There is no `concurrency_limiter` key in `ModelSettings` — passing one there is silently ignored.
+| `Agent(..., max_tool_concurrency=...)` | Concurrent **tool calls** within each run. When the model requests several tools in one response, at most this many execute at once. Added in 2.80.0. |
+
+Each of these accepts any `AnyConcurrencyLimit`: an `int`, a `ConcurrencyLimit`, a shared `ConcurrencyLimiter` instance, or `None`. For `max_tool_concurrency`, an `int` or `ConcurrencyLimit` creates a separate limiter for each run; pass a shared limiter to cap tool calls across runs or agents. There is no `concurrency_limiter` key in `ModelSettings` — passing one there is silently ignored.
 
 ## Minimal runnable example
 
@@ -328,3 +330,4 @@ limiter = ConcurrencyLimiter(max_running=5, name='openai-gpt4o-pool')
 | `ConcurrencyLimitExceeded` | `pydantic_ai.exceptions` | Raised when queue depth exceeds `max_queued` |
 | `limit_model_concurrency`, `ConcurrencyLimitedModel` | `pydantic_ai.models.concurrency` (also `pydantic_ai`) | Wrap a model so its requests share a limiter |
 | `Agent(max_concurrency=...)` | `pydantic_ai.agent` | Limit concurrent runs of one agent |
+| `Agent(max_tool_concurrency=...)` | `pydantic_ai.agent` | Limit concurrent tool calls within a run |
