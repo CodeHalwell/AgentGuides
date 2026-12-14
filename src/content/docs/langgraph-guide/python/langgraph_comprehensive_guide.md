@@ -25,7 +25,7 @@ This page is a map, not a second tutorial. It lists the packages and symbols you
 | `langgraph-sdk` | Client for a LangGraph server (`get_client`), used by `RemoteGraph` | `pip install langgraph-sdk` |
 | `langgraph-cli` | `langgraph dev`, `build`, `up`, `deploy` for LangGraph servers and LangSmith Deployment | `pip install "langgraph-cli[inmem]"` |
 
-LangGraph needs Python 3.10 or later.
+LangGraph needs Python 3.11 or later (`langgraph` 1.3 dropped Python 3.10).
 
 ## Two ways in
 

@@ -507,9 +507,11 @@ Validation runs whenever a node's input is built from the state, not when a node
 
 ## Experimental v3 Streaming — `stream_events(version="v3")`
 
-LangGraph 1.2.0 introduced an experimental v3 streaming protocol (still experimental in %%version=langgraph%%) built on typed `StreamChannel` projections. Instead of iterating a flat event stream, you drive the graph by consuming named projections on a `GraphRunStream` context object. Each projection is a **single-consumer drainable queue** — there is no background thread; your `for` loop is the pump.
+> **Deprecated in `langgraph` 1.3.** `stream_events(version="v3")` and `astream_events(version="v3")` still run but emit a deprecation warning; they and stream transformers will be removed in 1.4.0. For new code use `stream()` or `astream()` with `stream_mode` and `version="v2"`; see [Streaming modes](/langgraph-guide/python/reference-streaming-modes/#preferred-tools-with-versionv2) for the `tools` mode. The section below is kept for code that has not migrated yet.
 
-> **Warning:** `version="v3"` is experimental and may change in future releases. Gate it behind a feature flag in production.
+LangGraph 1.2.0 introduced an experimental v3 streaming protocol (deprecated from 1.3) built on typed `StreamChannel` projections. Instead of iterating a flat event stream, you drive the graph by consuming named projections on a `GraphRunStream` context object. Each projection is a **single-consumer drainable queue** — there is no background thread; your `for` loop is the pump.
+
+> **Warning:** `version="v3"` is deprecated and will be removed in 1.4.0.
 
 ### `GraphRunStream` — the v3 run handle
 

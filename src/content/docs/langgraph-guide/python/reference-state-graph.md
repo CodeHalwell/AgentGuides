@@ -431,7 +431,7 @@ graph = builder.compile(
     interrupt_after=None,    # list[str] | "*" | None
     debug=False,
     name=None,
-    transformers=None,       # stream transformers for the v3 streaming API
+    transformers=None,       # stream transformers for the v3 streaming API (deprecated in 1.3, removed in 1.4.0)
 )
 ```
 
