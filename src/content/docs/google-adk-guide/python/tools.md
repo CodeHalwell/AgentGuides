@@ -1129,7 +1129,7 @@ agent = LlmAgent(
 
 `BaseToolset` notes:
 - `get_tools_with_prefix` is `@final` — override only `get_tools`.
-- Results are **cached per invocation ID** to avoid redundant calls. Set `self._use_invocation_cache = False` in `__init__` to disable caching for toolsets whose tool list changes mid-turn.
+- Results are **cached per invocation ID** to avoid redundant calls. Pass `disable_invocation_cache=True` to `super().__init__()` to list the tools again before each model request, for toolsets whose tool list changes mid-turn (`use_invocation_cache` reports the setting). The argument was added in 2.15.0; before that, set `self._use_invocation_cache = False` in `__init__`.
 - Pass a `ToolPredicate` or list of tool names to the `tool_filter` constructor arg to filter exposed tools without touching `get_tools`.
 - `tool_name_prefix` prefixes every returned tool name, preventing collisions when the same toolset class is registered multiple times.
 

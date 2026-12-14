@@ -55,7 +55,7 @@
     },
     "google-adk": {
       "registry": "pypi",
-      "version": "2.13.0",
+      "version": "2.16.1",
       "guide": "google-adk-guide"
     },
     "@google/adk": {
