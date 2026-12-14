@@ -426,7 +426,7 @@ def invoke_with_fallback(input_: dict, cfg: dict) -> dict:
 - **Thread-ID must come from the caller.** The server has its own checkpointer and keeps state per thread. Without a `thread_id` each call is stateless.
 - **Subgraph threads.** As a node, the `RemoteGraph` uses the parent's `thread_id` as the remote thread ID, so two parents that share a thread ID also share the remote thread.
 - **`name` defaults to `assistant_id`.** Always pass `name=` when adding as a node; the Mermaid diagram shows `assistant_id` otherwise, which is usually a UUID.
-- **`astream_events` only supports `version="v3"`, which is deprecated from `langgraph` 1.3 and will be removed in 1.4.0.** With `"v1"`/`"v2"` it raises `NotImplementedError`; use `astream` with the appropriate `stream_mode`, which is also the migration path away from v3.
+- **`astream_events` only supports `version="v3"`, which is deprecated from `langgraph` 1.3.3 and will be removed in 1.4.0.** With `"v1"`/`"v2"` it raises `NotImplementedError`; use `astream` with the appropriate `stream_mode`, which is also the migration path away from v3.
 - **`distributed_tracing=True` needs an active LangSmith run.** Without one there are no tracing headers to send; no error is raised.
 - **`params=` are passed as HTTP query parameters.** Useful for server-side feature flags or route selection, but their interpretation is deployment-specific.
 - **`subgraphs=True` on `stream` exposes inner namespace paths.** The namespace tuples include the server-side task IDs, which change on each run. Filter by node name prefix, not the full tuple.

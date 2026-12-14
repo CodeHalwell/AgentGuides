@@ -886,7 +886,7 @@ tool_node = ToolNode([get_weather], wrap_tool_call=cached_tool_wrapper)
 
 `ToolCallTransformer` (module: `langgraph.prebuilt._tool_call_transformer`) is a built-in **`StreamTransformer`** that turns the raw `tools`-channel protocol events emitted during graph streaming into convenient **`ToolCallStream`** handles — one per tool invocation. It lets you consume per-tool incremental output (delta streaming), final output, and errors in a structured way without parsing raw event dicts.
 
-> **Deprecated in `langgraph` 1.3.** The transformer is consumed through `stream_events(version="v3")`, which will be removed in 1.4.0. Prefer `stream(stream_mode="tools", version="v2")`; see [Streaming modes](/langgraph-guide/python/reference-streaming-modes/#preferred-tools-with-versionv2).
+> **Deprecated in `langgraph` 1.3.3.** The transformer is consumed through `stream_events(version="v3")`, which will be removed in 1.4.0. Prefer `stream(stream_mode="tools", version="v2")`; see [Streaming modes](/langgraph-guide/python/reference-streaming-modes/#preferred-tools-with-versionv2).
 
 > **Note:** `ToolCallTransformer` is **not** a base class to subclass; it is a concrete transformer you register with `compile()`. Its `run.tool_calls` projection is consumed through `stream_events(..., version="v3")` (experimental); plain `stream(stream_mode="tools")` always yields the raw protocol event dicts — see also the [Streaming modes reference](/langgraph-guide/python/reference-streaming-modes/#stream_modetools--per-tool-call-streaming).
 
