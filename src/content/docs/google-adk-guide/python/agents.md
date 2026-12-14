@@ -495,7 +495,7 @@ async def main():
 asyncio.run(main())
 ```
 
-**How it works:** `node(agent, parallel_worker=True)` wraps the agent in a parallel-worker node. When the predecessor outputs a list, it runs the agent once per element, at most `max_parallel_workers` at a time, and passes the list of results to the next node in input order. Setting `parallel_worker=True` on the `LlmAgent` itself has the same effect when the agent is placed in an edge, but has no concurrency cap; use `node(...)` when you need one. Passing `max_parallel_workers` without `parallel_worker=True` raises `WorkflowConfigurationError`.
+**How it works:** `node(agent, parallel_worker=True)` wraps the agent in a parallel-worker node. When the predecessor outputs a list, it runs the agent once per element, at most `max_parallel_workers` at a time, and passes the list of results to the next node in input order. Setting `parallel_worker=True` on the `LlmAgent` itself has the same effect when the agent is placed in an edge. From 2.15.0 `LlmAgent` also accepts `max_parallel_workers` (an integer of at least 1; `None` means no cap), so `LlmAgent(..., parallel_worker=True, max_parallel_workers=3)` caps concurrency without `node(...)`. Before that, `LlmAgent` had no cap field. Passing `max_parallel_workers` without `parallel_worker=True` raises an error (a pydantic `ValidationError` on `LlmAgent`; `WorkflowConfigurationError` on `node(...)`).
 
 ## Transfer and routing
 

@@ -385,6 +385,43 @@ svc = VertexAiSessionService(
 )
 ```
 
+### `BufferedSessionService` (experimental)
+
+Added in 2.15.0.
+
+A wrapper that takes another session service as its store. `append_event` updates the in-memory `Session` and returns at once; a writer per session sends the events to the wrapped service in the background, in order. Reads (`get_session`, `list_sessions`, `get_user_state`) wait for the writes they would see. It suits a store with slow writes, such as a remote database, where waiting for each event slows the turn. Importing it logs an `[EXPERIMENTAL]` warning.
+
+```python
+import datetime
+from google.adk.sessions import (
+    BufferedSessionService,
+    BufferedSessionServiceConfig,
+    DatabaseSessionService,
+)
+from google.adk.workflow._retry_config import RetryConfig
+
+store = DatabaseSessionService(db_url="postgresql+asyncpg://user:pass@host/db")
+service = BufferedSessionService(
+    store,
+    config=BufferedSessionServiceConfig(
+        retry_config=RetryConfig(max_attempts=3),             # off by default (one attempt)
+        max_write_delay=datetime.timedelta(milliseconds=50),  # let events join one write
+        max_batch_events=20,                                  # default 50
+    ),
+)
+
+async with service:   # flushes every session and stops the writers on exit
+    ...                # pass `service` to Runner(session_service=service)
+```
+
+Points to know:
+
+- A failed write is not raised where it happens. The session's next `append_event`, `flush_session` or `delete_session` raises `SessionPersistenceError` (from `google.adk.errors`). Call `await service.flush_session(app_name=..., user_id=..., session_id=...)` at the end of a request when you need to know the events are stored, or `await service.flush()` for every session.
+- Retries are off by default because a retry can store an event twice if the first attempt had committed. Stale-session and session-not-found errors are never retried.
+- `max_write_delay` and batching only apply when the wrapped service implements `append_events`; otherwise events are written one at a time.
+- Partial (streaming) events are not stored. Writers run on the event loop of the first append, so use one instance per loop; the service is not thread-safe.
+- Closing it leaves the wrapped service open.
+
 `VertexAiSessionService` validates session IDs against `^[A-Za-z0-9_-]+$` and raises `ValueError` otherwise (this blocks path injection into the resource URL); it also accepts a full `projects/.../reasoningEngines/{id}/sessions/{sid}` resource name as `session_id` and checks that the engine ID matches. `express_mode_api_key` is only for Vertex AI Express Mode.
 
 `DatabaseSessionService.create_session`/`get_session` run the underlying SQL inside an async session factory; Postgres and MySQL use row-level locking for concurrent `append_event` (`database_session_service.py`).
@@ -1033,7 +1070,7 @@ Uses fixed `user_id="debug_user_id"`, `session_id="debug_session_id"`. Reuse the
 `DatabaseSessionService(db_url="sqlite+aiosqlite:///./adk.db")` plus `FileArtifactService(root_dir="./artifacts")`. Works offline; easy to ship in a Docker image.
 
 ### 4 — Rewinding bad turns
-If an invocation went off the rails, `await runner.rewind_async(user_id=..., session_id=..., rewind_before_invocation_id=bad_id)` inverts the state and artifact deltas of events from that invocation forward. The session is left in its pre-invocation state; the user can retry.
+If an invocation went off the rails, `await runner.rewind_async(user_id=..., session_id=..., rewind_before_invocation_id=bad_id)` inverts the state and artifact deltas of events from that invocation forward. The session is left in its pre-invocation state; the user can retry. The rewind is recorded as an event rather than by deleting history, so `session.events` still holds the rewound events. To get only the events that survive every rewind, call `get_active_events(session.events)` (from `google.adk.events`); the prompt builder and event compaction use the same function (exported since 2.14.0).
 
 ### 5 — Event compaction for long chats
 Configure `EventsCompactionConfig(compaction_interval=10, overlap_size=2, token_threshold=50_000, event_retention_size=50)`. The runner compacts old events into a summarised form after every 10 user invocations — combine with `RunConfig.get_session_config=GetSessionConfig(num_recent_events=50)` to limit fetch size.

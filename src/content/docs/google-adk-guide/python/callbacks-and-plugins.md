@@ -485,6 +485,28 @@ class QuotaAwareRetryPlugin(ReflectAndRetryToolPlugin):
 plugin = QuotaAwareRetryPlugin(max_retries=2)
 ```
 
+**Custom guidance.** The text sent back to the model on each failed attempt, and the text sent once the limit is exceeded (only when `throw_exception_if_retry_exceeded=False`), can be replaced with `reflection_guidance` and `retry_exceeded_guidance`. Each takes a string, or a sync or async callable that receives a `ToolReflectionContext` (`tool_name`, `tool_args`, `error`, `error_details`, `retry_count`, `max_retries`, `tool_context`, `default_guidance`) and returns a string. Return `ctx.default_guidance` to extend the built-in text rather than replace it. A callable that raises, or returns something other than a string, ends the run.
+
+```python
+from google.adk.plugins import ReflectAndRetryToolPlugin
+from google.adk.plugins.reflect_retry_tool_plugin import ToolReflectionContext
+
+def guidance(ctx: ToolReflectionContext) -> str:
+    return (
+        f"{ctx.tool_name} failed (attempt {ctx.retry_count} of {ctx.max_retries}): "
+        f"{ctx.error_details}. Check the argument types before trying again."
+    )
+
+plugin = ReflectAndRetryToolPlugin(
+    max_retries=2,
+    throw_exception_if_retry_exceeded=False,
+    reflection_guidance=guidance,
+    retry_exceeded_guidance="Do not call this tool again. Tell the user it is unavailable.",
+)
+```
+
+The guidance arrives in the tool response's `reflection_guidance` field. Both arguments are keyword-only and were added in 2.14.0.
+
 ### `GlobalInstructionPlugin`
 
 Prepends a system instruction to **every** `LlmAgent` in the app, regardless of where the agent is in the hierarchy. Replaces the deprecated `LlmAgent.global_instruction` field.
@@ -627,6 +649,23 @@ app = App(name="tracked", root_agent=agent, plugins=[plugin])
 ```
 
 Requires the `bigquery-analytics` extra (`pip install "google-adk[bigquery-analytics]"`, which pulls in `pyarrow` and the BigQuery Storage Write client) and the `roles/bigquery.dataEditor` IAM role on the target table.
+
+### `AutoTracingPlugin`
+
+Wraps the Python functions your agent uses in OpenTelemetry spans, so a trace shows your own tool and helper code as well as ADK's spans. Before each run it walks the objects reachable from the agent (tools, callbacks and so on) and instruments the public functions and methods in the packages they come from. It does nothing unless a tracer provider that records spans is configured.
+
+```python
+from google.adk.apps import App
+from google.adk.plugins import AutoTracingPlugin
+
+plugin = AutoTracingPlugin(
+    extra_scope_prefixes=("my_app.helpers.",),  # instrument more modules than the agent reaches
+    max_repr_len=500,                           # truncate recorded arguments and results
+)
+app = App(name="traced", root_agent=agent, plugins=[plugin])
+```
+
+Other keyword arguments are `tracer`, `max_recorded_yields` (how many items of a generator are recorded) and `max_walk_depth` (default 30). Argument and return values are recorded on the spans, so check them for personal data before sending traces to a shared backend. For ADK's own spans and exporters see [Observability](/google-adk-guide/python/google_adk_advanced_python/#observability--opentelemetry).
 
 ---
 
