@@ -67,7 +67,7 @@ def fetch(url: str) -> str: ...
 Rules:
 
 - Inputs and outputs must be **serialisable** (JSON-plus via `JsonPlusSerializer`) when the entrypoint has a checkpointer — tasks are the unit the checkpointer caches.
-- Async tasks require Python 3.11+ (the docstring of `task` says so: on 3.10 the run context does not propagate into async tasks).
+- Async tasks rely on the run context propagating into the task, which is why `langgraph` 1.3 requires Python 3.11 or later.
 - Using `retry_policy=<policy>` or `cache_policy=<policy>` turns on the same retry/cache machinery that `StateGraph` nodes use. Pass a sequence to `retry_policy` for ordered fallbacks.
 - Calling `fetch("x")` inside an entrypoint returns a future (`SyncAsyncFuture[T]`). Outside an entrypoint it raises `RuntimeError: Called get_config outside of a runnable context`.
 - `fetch.clear_cache(cache)` (or `aclear_cache`) wipes cached results for this task.

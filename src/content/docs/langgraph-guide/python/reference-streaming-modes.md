@@ -455,7 +455,7 @@ LangGraph injects a `StreamWriter` into nodes that declare a `writer` parameter,
 
 #### Method 1: `get_stream_writer()` (recommended)
 
-`get_stream_writer()` retrieves the `StreamWriter` via a context variable — no parameter declaration needed. Works in both `StateGraph` nodes and `@task` decorators. Requires Python 3.11+ in async contexts.
+`get_stream_writer()` retrieves the `StreamWriter` via a context variable — no parameter declaration needed. Works in both `StateGraph` nodes and `@task` decorators. On `langgraph` before 1.3 with Python 3.10, async nodes need a `writer: StreamWriter` parameter instead.
 
 ```python
 from typing import TypedDict
@@ -775,7 +775,31 @@ for event in graph.stream(
 # {'event': 'tool-finished', 'tool_call_id': 'tc_01', 'output': ToolMessage(content='42', name='multiply', tool_call_id='tc_01', ...)}
 ```
 
-### Structured streaming with `ToolCallTransformer`
+### Preferred: `tools` with `version="v2"`
+
+The `tools` mode is the supported way to follow tool calls. The structured `ToolCallTransformer` route below depends on `stream_events(version="v3")`, which is deprecated. This version of the loop uses only `stream()`; each part carries the raw event in `part["data"]` (checked against `langgraph` %%version=langgraph%%, which needs 1.2.25 or later for this mode):
+
+```python
+for part in graph.stream(
+    {"messages": [("user", "What is 6 times 7?")]},
+    stream_mode=["updates", "tools"],
+    version="v2",
+):
+    if part["type"] == "tools":
+        event = part["data"]
+        if event["event"] == "tool-started":
+            print("start:", event["tool_name"], event["input"])
+        elif event["event"] == "tool-finished":
+            print("done:", event["output"].content)
+    elif part["type"] == "updates":
+        print("update from:", list(part["data"]))
+```
+
+Use `async for` with `graph.astream(...)` in async code.
+
+### Structured streaming with `ToolCallTransformer` (deprecated route)
+
+> **Deprecated in 1.3.3.** `stream_events(version="v3")` and `astream_events(version="v3")` emit a deprecation warning, and they and `compile(transformers=[...])` will be removed in `langgraph` 1.4.0. The LangChain migration guide maps each projection to `stream()` with stream modes: `run.values` becomes `stream_mode="values"`, `run.messages` becomes `"messages"`, `run.tool_calls` becomes `"tools"`, and subgraph handles become `subgraphs=True`. Custom transformers become `get_stream_writer()` calls read with `stream_mode="custom"`.
 
 `ToolCallTransformer` (from `langgraph.prebuilt._tool_call_transformer`) is a stream transformer that projects raw `tools` events into **`ToolCallStream` handles** — one per tool invocation. Each handle exposes the tool's `tool_call_id`, `tool_name`, `input`, `output_deltas` (a channel of incremental results), and `output` (terminal).
 
@@ -1037,7 +1061,7 @@ assert events == [{"event": "started"}, {"event": "finished", "output": ...}]
 - **The `"__interrupt__"` key only appears in `"updates"` v1 mode.** For `"values"` v2, interrupts live in `part["interrupts"]`.
 - **Writer calls are lost outside `"custom"` mode.** That's intentional — but if you expected to see them, add `"custom"` to `stream_mode`.
 - **`print_mode` is additive.** Passing `print_mode="updates"` both prints updates **and** keeps whatever your `stream_mode` emits to the iterator.
-- **`get_stream_writer()` requires Python 3.11+ in async contexts.** In async nodes on Python 3.10, declare a `writer: StreamWriter` parameter instead.
+- **`get_stream_writer()` and Python versions.** From `langgraph` 1.3 (Python 3.11+ only) it works in async nodes. On earlier releases running Python 3.10, declare a `writer: StreamWriter` parameter instead.
 - **v2 multi-mode no longer yields `(mode, data)` tuples.** When using a list of modes with `version="v2"`, every chunk is a `StreamPart` dict — use `chunk["type"]` instead of unpacking a tuple.
 - **`"debug"` is a superset of `"checkpoints"` + `"tasks"`.** Using `"debug"` alone in development is equivalent to receiving both, wrapped with step/timestamp context.
 
@@ -1045,6 +1069,8 @@ assert events == [{"event": "started"}, {"event": "finished", "output": ...}]
 
 | Version | Change |
 |---|---|
+| 1.3.3 | `stream_events` / `astream_events` with `version="v3"`, and the `transformers=` argument of `compile()`, are deprecated and will be removed in 1.4.0 (`stream_events` emits a deprecation warning). |
+| 1.3.0 | Python 3.10 is no longer supported. |
 | 1.2.0 | Experimental `stream_events(version="v3")` and the `"tools"` stream mode (`ToolCallTransformer` ships in `langgraph-prebuilt` 1.1.0). |
 | 1.1.0 | `version="v2"` on `stream`/`astream` yields typed `StreamPart` dicts; `invoke`/`ainvoke` with `version="v2"` return `GraphOutput`. `GraphOutput[key]` indexing warns. With v2, multi-mode lists yield `StreamPart` dicts (not `(mode, data)` tuples). |
 | 0.6 | `durability=` added; `checkpoint_during=` deprecated in its favour. |

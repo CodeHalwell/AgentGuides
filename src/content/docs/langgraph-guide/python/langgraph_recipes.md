@@ -2698,6 +2698,8 @@ print(result2["result"])   # Processed: [REDACTED]
 
 **Goal:** Stream a tool-calling agent and consume each tool's output incrementally as it arrives, using the structured `ToolCallStream` API rather than parsing raw event dicts.
 
+> **Deprecated in `langgraph` 1.3.3.** This recipe relies on `stream_events(version="v3")`, which will be removed in 1.4.0. For new code, follow `stream_mode="tools"` with `version="v2"` in [Streaming modes](/langgraph-guide/python/reference-streaming-modes/#preferred-tools-with-versionv2).
+
 **Uses:** `ToolCallTransformer`, `ToolCallStream`, `compile(transformers=[...])`, `stream_events(version="v3")`
 
 ```python
