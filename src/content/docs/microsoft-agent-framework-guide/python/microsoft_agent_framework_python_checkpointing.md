@@ -302,7 +302,7 @@ Why each shortcut matters as the bucket grows:
 Three things to mirror from `FileCheckpointStorage` when rolling your own backend:
 
 - **Atomic writes.** The built-in writes `<id>.json.tmp` then `os.replace` for crash safety. S3 `put_object` is atomic; for filesystem-derived backends (NFS, a custom on-disk format), keep the write-then-rename pattern. The two `put_object` calls in `save` are not transactionally atomic — if the index write fails the data object is still queryable by `load`. Surface the failure or run a periodic reconciler that re-creates missing index markers.
-- **Path / id validation.** `FileCheckpointStorage._validate_file_path` rejects ids that resolve outside the storage root (path traversal). For S3 the equivalent is asserting the key starts with your prefix; for any backend, never blindly concatenate user-influenced ids into a path.
+- **Path / id validation.** `FileCheckpointStorage` rejects ids that resolve outside the storage root (path traversal). Since 1.27.0 it also rejects absolute, rooted and drive-prefixed ids before resolving them, so use relative ids such as `./Round-A`. For S3 the equivalent is asserting the key starts with your prefix; for any backend, never blindly concatenate user-influenced ids into a path.
 - **Raise `WorkflowCheckpointException` on miss.** The framework treats `load` failures as a recoverable "no such checkpoint" and surfaces the message — don't let the underlying client error bubble up unwrapped.
 
 ## Attaching storage to a workflow
@@ -625,4 +625,5 @@ Checkpoint saves, loads and deletes are logged (mostly at `DEBUG`) on the `agent
 
 | Date | Version | Changes |
 |---|---|---|
+| 2026-12-14 | 1.27.0 | Noted that `FileCheckpointStorage` rejects absolute checkpoint IDs. |
 | 2026-10-24 | 1.22.0 | Removed the non-existent Redis checkpoint storage; fixed the S3 example, which JSON-encoded raw checkpoint state (it now uses the framework's checkpoint encoding and allow-list); corrected the handoff/group-chat checkpoint options, the crash-recovery claim (a tool loop is one superstep, so its calls re-run), the dataclass example and the telemetry note; added `register_checkpoint_type` and save-time type validation. |

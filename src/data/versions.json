@@ -4,12 +4,12 @@
   "packages": {
     "agent-framework": {
       "registry": "pypi",
-      "version": "1.26.0",
+      "version": "1.27.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "Microsoft.Agents.AI": {
       "registry": "nuget",
-      "version": "1.28.0",
+      "version": "1.29.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "xunit.v3": {
@@ -29,23 +29,23 @@
     },
     "Microsoft.Extensions.AI.Evaluation.Quality": {
       "registry": "nuget",
-      "version": "11.0.1",
+      "version": "11.1.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "Microsoft.Extensions.AI.Evaluation.Reporting": {
       "registry": "nuget",
-      "version": "11.0.1",
+      "version": "11.1.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "github.com/microsoft/agent-framework-go": {
       "registry": "go",
-      "version": "0.3.1",
+      "version": "0.4.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "agent-framework-rs": {
       "name": "agent-framework",
       "registry": "crates",
-      "version": "0.16.0",
+      "version": "0.17.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "pydantic-ai": {
