@@ -280,6 +280,15 @@ asyncio.run(main())
 
 Without the `async with`, the agent connects when a run starts; call `await mcp.close()` when you are done. Other arguments: `transport` (`"stdio"`, `"sse"`, `"streamable-http"`), `env`, `include_tools` / `exclude_tools`, `tool_name_prefix`, `timeout_seconds`, `header_provider` (per-run headers) and `refresh_connection`. `MultiMCPTools` was removed in 3.0: use one `MCPTools` per server. MCP tools are used from async runs (`arun`).
 
+#### MCP servers that ask the user for input
+
+An MCP server can ask the user a question in the middle of a tool call (elicitation). Two arguments to `MCPTools` decide what happens (both added in 3.3.3):
+
+- `elicitation_handler=handler`: your code answers inside the call. The handler is called as `handler(message, response_type, params, context)` and may be sync or async; return the data to accept, or a `fastmcp.client.elicitation.ElicitResult` to decline or cancel. A parameter named `run_context` after those four receives the run context. Over the default legacy protocol the handler runs inside the open tool call, so it must answer within `timeout_seconds`.
+- `pause_on_elicitation=True`: the run pauses instead. The question arrives as a user-input requirement on `run.active_requirements` (a link request, such as a sign-in page, as `needs_url_action`, added in 3.3.4). Answer it as in [Human-in-the-loop](#human-in-the-loop) (`provide_user_input()`, or `confirm()` once the user has opened the link, or `reject()` to decline) and resume with `acontinue_run()`; the server may ask again.
+
+The two are mutually exclusive: passing both raises `ValueError`. `pause_on_elicitation` switches `protocol_mode` to `"auto"`, needs a server that asks through `InputRequiredResult`, and works for an agent's own run but not yet for teams or workflows; it also cannot be combined with `enable_tasks` or a caller-supplied `session`. Checked against %%version=agno%% that the arguments are accepted and that the conflict raises; the pause and resume flow was not run, because it needs an MCP server that implements `InputRequiredResult`.
+
 The opposite direction, serving your agents as an MCP server, is `AgentOS(mcp=True)`: see [AgentOS](/agno-guide/agno_agentos/#serving-over-mcp).
 
 ## Structured output
