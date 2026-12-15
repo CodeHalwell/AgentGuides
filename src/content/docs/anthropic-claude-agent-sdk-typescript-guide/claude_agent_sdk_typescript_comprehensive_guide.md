@@ -408,6 +408,10 @@ Order of evaluation: hooks → deny rules → permission mode → allow rules �
 
 With `'auto'`, the safety check is sometimes unavailable for a session, or gives no verdict on a call. The call is then refused without being judged unsafe, and the entry in the result message's `permission_denials` carries `auto_mode_unchecked` (`'no_check_in_session'` or `'no_verdict'`). Since 0.3.337 a run that ended with such a refusal finishes with `is_error: true` and `query()` throws; set `CLAUDE_CODE_DISABLE_UNCHECKED_ACTIONS_ERROR=1` to opt out and treat it as an ordinary denial.
 
+Set `askWhenAutoModeCannotCheck: true` to send those calls to `canUseTool` with `autoModeUnchecked: true` in its options instead of refusing them. Do this only where a person answers: a callback that allows everything would run the call with no check. Calls are still refused if the check fails or times out, and under auto-mode deny rules. It needs `canUseTool`.
+
+Read-only and `acceptEdits` Bash commands that contain `$`, brackets, comments, assignments, newlines or non-ASCII letters go to `canUseTool` (since 0.3.347, a breaking change). With `dontAsk`, or with no callback, they are denied, so an unattended job that relied on them being approved needs an explicit allow rule.
+
 ### `canUseTool`
 
 ```typescript
@@ -1054,7 +1058,7 @@ if (checkpoint) {
 q.close();
 ```
 
-`rewindFiles()` returns a `RewindFilesResult`: `canRewind`, an optional `error`, and, for a dry run, `filesChanged`, `insertions` and `deletions`. On a real rewind `skippedLinks` counts tracked files left alone because a symlink, hard link or other non-regular file sat at the path, or because the sandbox can write to the folder; check it before assuming everything was restored. `rewindFiles()` refuses when managed settings set `fileCheckpointingEnabled: false`.
+`rewindFiles()` returns a `RewindFilesResult`: `canRewind`, an optional `error`, and, for a dry run, `filesChanged`, `insertions` and `deletions`. On a real rewind `skippedLinks` counts tracked files left alone because a symlink, hard link or other non-regular file sat at the path, or because the sandbox can write to the folder; check it before assuming everything was restored. `rewindFiles()` refuses when managed settings set `fileCheckpointingEnabled: false`. Since 0.3.347 a file whose backup failed, and files created since the checkpoint, are left as they are. They count in `skippedLinks` and not in a dry run's `filesChanged`, and `skippedForFailedBackup` says how many were left because of a failed backup.
 
 Rewinding restores files only; the conversation is unchanged.
 
@@ -1189,3 +1193,6 @@ From the upstream [CHANGELOG](https://github.com/anthropics/claude-agent-sdk-typ
 - **0.3.330** — `system/informational` warning tagged `settings_not_in_effect`; `settings` as an unparseable JSON string now fails `query()`.
 - **0.3.331** — `task_notification.output_file` names a foreground subagent's output file as well; `rewindFiles()` refuses under managed `fileCheckpointingEnabled: false`; `listSessions()` without a limit no longer opens every transcript at once.
 - **0.3.333** — `PreSkillShellCommand` hook event; `deleteSession()` can be repeated after a partial failure to finish removing the subagent subdirectory.
+- **0.3.345** — `settingsDelivery: 'initialize'` sends inline `settings` and `sandbox` after Claude Code starts rather than on its command line (needs Claude Code 2.1.327+); leaving it unset is deprecated, so set `'argv'` explicitly if you run an older Claude Code. Passing `assistant` or `compact_boundary` messages to a prompt stream or `streamInput()` is deprecated: use `resume`.
+- **0.3.346 (breaking)** — prompt streams and `streamInput()` refuse control messages with a `TypeError`, which ends the `query()`.
+- **0.3.347 (breaking)** — the SDK ignores a last line of Claude Code output that has no newline, so a custom `spawnClaudeCodeProcess` must end every line with one; the `SendFeedbackInput` and `SendFeedbackOutput` types are removed.
