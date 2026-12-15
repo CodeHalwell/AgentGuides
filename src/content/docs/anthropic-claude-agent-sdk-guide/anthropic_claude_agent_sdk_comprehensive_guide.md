@@ -453,6 +453,21 @@ Permission checks run in this order: hooks → deny rules → permission mode �
 
 The mode can be changed mid-session with `await client.set_permission_mode("acceptEdits")`.
 
+With `"auto"`, the classifier's safety check can be unreachable, for example behind a gateway that drops it. The CLI then refuses the calls that need it. Set `ask_when_auto_mode_cannot_check=True` (added in 0.2.194) to send those calls to `can_use_tool` instead, with `context.auto_mode_unchecked` set to `True`. It has no effect without `can_use_tool`, and it is only safe where a person answers the callback: one that allows everything would run those calls with no check. Calls still fail closed if the check errors or times out, and under auto-mode deny rules.
+
+```python
+async def can_use_tool(tool_name, tool_input, context):
+    if context.auto_mode_unchecked:
+        return await ask_a_person(tool_name, tool_input)  # your own approval flow
+    return PermissionResultAllow()
+
+options = ClaudeAgentOptions(
+    permission_mode="auto",
+    can_use_tool=can_use_tool,
+    ask_when_auto_mode_cannot_check=True,
+)
+```
+
 ### `can_use_tool`
 
 The callback receives the tool name, its input and a `ToolPermissionContext`, and returns `PermissionResultAllow` or `PermissionResultDeny`:
@@ -824,6 +839,8 @@ asyncio.run(main())
 `AgentDefinition` takes `description` and `prompt` (required), and optionally `tools`, `disallowedTools`, `model` (an alias, `"inherit"`, or a full ID), `skills`, `mcpServers`, `maxTurns`, `effort`, `permissionMode`, `memory`, `initialPrompt` and `background`. Note the camelCase field names: they mirror the CLI's schema.
 
 Messages produced inside a subagent carry `parent_tool_use_id`, pointing at the `Agent` tool call that spawned it. Set `forward_subagent_text=True` to receive the subagent's text and thinking blocks in the stream as well. Background subagents emit `TaskStartedMessage`, `TaskProgressMessage` and `TaskNotificationMessage`; `client.stop_task(task_id)` cancels one.
+
+By default `receive_response()` stops at the first `ResultMessage`, but a subagent Claude started in the background can still be running. If you call `disconnect()` then, the subagent is stopped and its work is lost. Set `wait_for_background_agents=True` (added in 0.2.194) and `receive_response()` keeps yielding messages, including the `ResultMessage` of the follow-up turns Claude runs to handle each result, until Claude reports it is idle. The wait ends early if you send another prompt. The SDK also logs a warning when it has to stop a CLI that is still running.
 
 ### Orchestrating from your own code
 
@@ -1288,6 +1305,8 @@ class ClaudeSDKClient:
 | `tools`, `allowed_tools`, `disallowed_tools` | `list[str]` | Tool set and pre-approvals |
 | `permission_mode` | `"default" \| "acceptEdits" \| "plan" \| "bypassPermissions" \| "dontAsk" \| "auto"` | |
 | `can_use_tool` | async callback | Returns `PermissionResultAllow` / `PermissionResultDeny` |
+| `ask_when_auto_mode_cannot_check` | `bool` | Send unchecked auto-mode calls to `can_use_tool` |
+| `wait_for_background_agents` | `bool` | `receive_response()` waits for background subagents |
 | `hooks` | `dict[event, list[HookMatcher]]` | |
 | `mcp_servers`, `strict_mcp_config` | dict or path; `bool` | |
 | `agents` | `dict[str, AgentDefinition]` | Programmatic subagents |
@@ -1321,3 +1340,4 @@ The full history is in the SDK's [CHANGELOG](https://github.com/anthropics/claud
 - **0.2.158** — `verbatim_prompts`.
 - **0.2.166** — typed hook outputs and `SystemInitData`; `SandboxSettings.ignoreViolations` changed to `dict[str, list[str]]`.
 - **0.2.170** — `get_session_messages()` now returns every branch of parallel tool calls.
+- **0.2.194** — `wait_for_background_agents` and `ask_when_auto_mode_cannot_check` options; `disconnect()` during a message loop no longer raises `ClosedResourceError`.
