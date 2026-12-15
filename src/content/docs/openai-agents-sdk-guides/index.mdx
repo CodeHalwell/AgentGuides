@@ -84,7 +84,9 @@ This guide targets **`openai-agents` %%version=openai-agents%%**. The SDK is ver
 
 | Release | Changes |
 |---------|---------|
-| 0.26 | **Breaking:** Runloop sandbox provider and its `runloop` extra removed. `handoff(..., failure_error_function=...)` returns handoff invocation errors to the calling agent; default tool-error text shortened. Session helpers `coerce_session_settings`, `resolve_session_limit` and `await_session_mutation` exported from `agents.memory`. |
+| 0.27 | Tracing processors can opt in to function tool call IDs (`on_function_tool_call_id`); realtime tool start and end events carry the call ID. Sandbox, MCP and SQLite memory fixes; provider payloads and error details are redacted in SDK logs. |
+| 0.26.2 | On `api.openai.com`, `max_tokens` is sent as `max_completion_tokens`. `OpenAIChatCompletionsModel(recognize_extended_content_filter=True)` maps extended content-filter reasons to refusals. Per-call tool approval decisions survive a change of the approval default. |
+| 0.26 | **Breaking:** Runloop sandbox provider and its `runloop` extra removed. `handoff(..., failure_error_function=...)` returns handoff invocation errors to the calling agent; default tool-error text shortened. Session helpers `coerce_session_settings`, `resolve_session_limit` and `await_session_mutation` exported from `agents.memory`. Docker sandbox: `InContainerMountStrategy` is rejected (use `DockerVolumeMountStrategy`, and start a fresh session); privileged containers are not reused. Custom `TraceProvider` classes must implement `is_disabled()`. An input-guardrail tripwire now stops queued function tools. |
 | 0.24 | MCP tool annotations exposed on converted tools; run-wide tool exception formatting; session, sandbox and approval fixes. |
 | 0.23 | Configurable MCP listing page limits; opt-in Docker removal protection for sandboxes; encrypted-history scan budget for sessions; Sandbox Agents no longer labelled beta. |
 | 0.22 | **Breaking:** failed or incomplete non-streaming Responses raise `ModelBehaviorError`; `OpenAIProvider(openai_client=...)` rejects `organization`/`project`. Blocked terminal tool output is withheld from history. |
