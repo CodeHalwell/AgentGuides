@@ -2912,6 +2912,34 @@ asyncio.run(main())
 
 The tracing system is pluggable: anything that implements `TracingProcessor` receives every trace and span. `add_trace_processor()` adds a destination alongside the OpenAI dashboard; `set_trace_processors()` replaces it. Langfuse, Logfire, Arize Phoenix/OpenInference, AgentOps, Braintrust and other platforms ship processors or instrumentors for this SDK; use the vendor's integration rather than wrapping `Runner.run` in a generic decorator, which records only the outer call and none of the agent, tool and model spans. The upstream [tracing page](https://openai.github.io/openai-agents-python/tracing/) lists the current integrations.
 
+Since 0.27 a processor can also opt in to the model's call ID for each function tool by overriding `on_function_tool_call_id(span, call_id)`. It is called after `on_span_start` for function tools run by the runner (not manual spans or other tool kinds), and the ID is not added to the shared span or its export. Match it to the span by `span.span_id`, and treat it as untrusted and potentially sensitive: it is passed even when `trace_include_sensitive_data=False`. A guardrail or approval can stop the tool from running, and after an approval a new span can carry the same call ID.
+
+```python
+from agents import Agent, Runner, function_tool
+from agents.tracing import TracingProcessor, add_trace_processor
+
+
+class CallIdProcessor(TracingProcessor):
+    def __init__(self):
+        self.call_ids = {}
+
+    def on_function_tool_call_id(self, span, call_id):
+        self.call_ids[span.span_id] = call_id
+
+    def on_span_end(self, span):
+        if span.span_data.type == "function" and span.span_id in self.call_ids:
+            print(span.span_data.name, self.call_ids[span.span_id])
+
+    def on_trace_start(self, trace): pass
+    def on_trace_end(self, trace): pass
+    def on_span_start(self, span): pass
+    def shutdown(self): pass
+    def force_flush(self): pass
+
+
+add_trace_processor(CallIdProcessor())
+```
+
 What goes into traces, how to disable them, and flushing in short-lived processes are covered in the [production guide](/openai-agents-sdk-guides/openai_agents_sdk_production_guide/#tracing-and-data-controls).
 
 ### Writing Your Own Trace Provider
@@ -3070,6 +3098,8 @@ agent = Agent(
 
 print(Runner.run_sync(agent, "Say hello.").final_output)
 ```
+
+On `api.openai.com`, `ModelSettings.max_tokens` is sent as `max_completion_tokens` (0.26.2); explicit overrides and predicted outputs keep their existing behaviour. Some endpoints report content-filter stops with extended reasons; pass `recognize_extended_content_filter=True` to `OpenAIChatCompletionsModel` to map them to refusals (it is off by default).
 
 Call `set_default_openai_api("chat_completions")` once at start-up to switch every OpenAI agent. Hosted tools (web search, file search, code interpreter, hosted MCP) need the Responses API.
 
@@ -3376,6 +3406,7 @@ To switch transport globally instead, call `set_default_openai_responses_transpo
 
 | Version | Date | Changes |
 |---------|------|---------|
+| %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.27.0 (no migration needed). Added the `on_function_tool_call_id` tracing hook, the `max_completion_tokens` mapping and `recognize_extended_content_filter`. |
 | %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.26.1 (no migration needed). Added non-object output wrapping, MCP `tool_filter` and `tool_meta_resolver`, and the `TraceProvider.is_disabled()` note. |
 | %%version=openai-agents%% | %%versions-checked%% | Added custom `tool_use_behavior` functions, tool search and namespaces, and `ToolOutputTrimmer`. |
 | %%version=openai-agents%% | 2026-10-24 | Audit: wrapped the run-result snippet in an async function; removed an incorrect claim that the cheap-model example used the SDK default model; noted the sandbox example's `data/` prerequisite. |
