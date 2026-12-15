@@ -7,7 +7,7 @@ sidebar:
   order: 1
 ---
 
-> **Verified against `autogen-agentchat` %%version=autogen-agentchat%%** with `autogen-core` and `autogen-ext` at the same version (the three packages are released in lockstep; checked %%versions-checked%%). Every example was run offline with `autogen_ext.models.replay.ReplayChatCompletionClient` or constructed against the installed packages. Examples that use a literal `gpt-5-mini` need that older ID because this release does not recognise newer ones; [Model clients](#model-clients) shows the `model_info` that lets any other model run.
+> **Verified against `autogen-agentchat` %%version=autogen-agentchat%%** with `autogen-core` and `autogen-ext` at the same version (the three packages are released in lockstep; checked %%versions-checked%%). Every example was run offline with `autogen_ext.models.replay.ReplayChatCompletionClient` or constructed against the installed packages. [Model clients](#model-clients) explains how to supply capability metadata for newer models.
 
 > **Status: archived.** Microsoft moved AutoGen to maintenance mode when it announced [Microsoft Agent Framework](/microsoft-agent-framework-guide/) as the successor, and the repository is now archived and no longer maintained by Microsoft (the upstream README states there are no bug fixes, security fixes or support). The last release is 0.7.5 (30 September 2025). Use this page to understand and maintain existing AutoGen 0.4–0.7 code; for new work, Microsoft points to Agent Framework and its [AutoGen migration guide](https://learn.microsoft.com/en-us/agent-framework/migration-guide/from-autogen/).
 
@@ -31,6 +31,8 @@ Python 3.10+ is required. Because the project is archived, pin all three package
 
 ## Your first agent
 
+Set `OPENAI_API_KEY` before running the example. This example uses %%model=openai-small%% at `reasoning_effort="none"` because it calls a tool through Chat Completions. %%model=openai-terra%%, used in the [text quickstart](/autogen-guide/python/#minimal-example), requires the Responses API for tool calling.
+
 ```python
 import asyncio
 
@@ -44,7 +46,17 @@ async def get_weather(city: str) -> str:
 
 
 async def main() -> None:
-    model_client = OpenAIChatCompletionClient(model="gpt-5-mini")  # reads OPENAI_API_KEY; 0.7.5 only knows models released before it
+    model_client = OpenAIChatCompletionClient(
+        model="%%model=openai-small%%",
+        reasoning_effort="none",
+        model_info={
+            "family": "unknown",
+            "vision": True,
+            "function_calling": True,
+            "json_output": False,
+            "structured_output": False,
+        },
+    )
     agent = AssistantAgent(
         "assistant",
         model_client=model_client,
@@ -322,7 +334,16 @@ from autogen_ext.models.openai import OpenAIChatCompletionClient
 
 
 async def main() -> None:
-    model_client = OpenAIChatCompletionClient(model="gpt-5-mini")  # 0.7.5 only knows models released before it
+    model_client = OpenAIChatCompletionClient(
+        model="%%model=openai-terra%%",
+        model_info={
+            "family": "unknown",
+            "vision": True,
+            "function_calling": False,
+            "json_output": False,
+            "structured_output": False,
+        },
+    )
 
     memory = ListMemory()
     await memory.add(MemoryContent(content="The user prefers metric units.", mime_type=MemoryMimeType.TEXT))
@@ -331,6 +352,7 @@ async def main() -> None:
         "assistant",
         model_client=model_client,
         memory=[memory],
+        system_message=None,  # use the memory context as the only system message
         model_context=BufferedChatCompletionContext(buffer_size=10),   # last 10 messages only
     )
     result = await agent.run(task="How tall is Mont Blanc?")
@@ -412,17 +434,9 @@ The replay client raises an error once the script is exhausted, which is useful:
 | Ollama | `autogen_ext.models.ollama.OllamaChatCompletionClient` | `autogen-ext[ollama]` |
 | Tests | `autogen_ext.models.replay.ReplayChatCompletionClient` | none |
 
-AutoGen 0.7.5 was the final release, so its built-in model table stops at the models available in September 2025 (the examples on this page use `gpt-5-mini` for that reason). For any model the client does not recognise, including current ones, pass `model_info` describing its capabilities, or the constructor raises `ValueError: model_info is required`:
+AutoGen 0.7.5 was the final release. For model IDs missing from its built-in table, pass `model_info` or the constructor raises `ValueError: model_info is required`. Set the capabilities to match the **endpoint** you use, not just the model. See the [text quickstart](/autogen-guide/python/#minimal-example) and [tool example](#your-first-agent) for complete configurations.
 
-```python
-from autogen_core.models import ModelInfo
-from autogen_ext.models.openai import OpenAIChatCompletionClient
-
-model_client = OpenAIChatCompletionClient(
-    model="%%model=openai-small%%",
-    model_info=ModelInfo(vision=True, function_calling=True, json_output=True, structured_output=True, family="unknown"),
-)
-```
+[GPT-6.1 Terra](https://developers.openai.com/api/docs/models/gpt-6.1-terra) can use tools through Responses, not through AutoGen’s `OpenAIChatCompletionClient`. [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) supports function calling through Chat Completions only with `reasoning_effort="none"`. The older `gpt-5-mini` example model [retires on 11 December 2026](https://developers.openai.com/api/docs/deprecations).
 
 Model clients are components: `client.dump_component()` and `ChatCompletionClient.load_component(config)` round-trip them through JSON, which is how AutoGen Studio stores configurations.
 
