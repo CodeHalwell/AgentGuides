@@ -146,12 +146,12 @@
     },
     "crewai": {
       "registry": "pypi",
-      "version": "1.15.51",
+      "version": "1.15.52",
       "guide": "crewai-guide"
     },
     "crewai-tools": {
       "registry": "pypi",
-      "version": "1.15.51",
+      "version": "1.15.52",
       "guide": "crewai-guide"
     },
     "ag2": {
