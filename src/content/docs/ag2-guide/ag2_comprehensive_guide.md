@@ -199,6 +199,8 @@ When an agent delegates through `as_tool()`, the worker receives a copy of the p
 
 Redeclaring a variable with a different scope raises `ScopeError`.
 
+At A2A and server-action boundaries (from 1.4.2), a remote peer cannot overwrite your `LOCAL` or `SHARED` variables, and `LOCAL` variables are left out of what you send back. Unscoped and `COPIED` variables are exchanged normally.
+
 ```python
 import asyncio
 
@@ -636,6 +638,7 @@ agent = Agent(
 `Agent(knowledge=KnowledgeConfig(...))` was removed in 1.4.0; use `plugins=[KnowledgePlugin(...)]`, which takes the same options (`KnowledgeConfig` remains as the settings class). An agent can have only one `KnowledgePlugin` per invocation: combining two raises `ValueError`. A delegated worker with its own plugin uses its own store rather than its parent's.
 
 - Stores: `MemoryKnowledgeStore` (tests), `SqliteKnowledgeStore`, `DiskKnowledgeStore` (needs `watchdog`), `RedisKnowledgeStore` (extra `redis`).
+- The `knowledge` tool treats `/log/` (the persisted event log) as read-only: a model write or delete under it, or a delete of the store root, comes back as an error string rather than changing the store. This applies from 1.4.2. Your own code can still call the store directly.
 - `expose_tool=False` hides the store from the model when only your own code should use it. `aggregate=` / `aggregate_trigger=` distil conversations into longer-term memory.
 - `AssemblyPolicy` objects, registered through `AssemblerMiddleware`, decide what goes into each LLM request (for example working or episodic memory read from the store). See below.
 
@@ -651,7 +654,7 @@ agent = Agent(
 | `WorkingMemoryPolicy()`, `EpisodicMemoryPolicy(max_episodes=5)` | Inject `/memory/working.md` and recent conversation summaries from the knowledge store into the prompt. |
 | `AlertPolicy()` | Injects observer alerts into the prompt; a `FATAL` alert emits a `HaltEvent`. |
 
-Put injection policies (memory, alerts) before reduction policies (window, budget). Window and budget are targets: events orphaned by the cut (for example a tool result whose call was dropped) are removed too, and a cut that would leave nothing widens instead. With `transparent=True` the policy adds a note saying how many events are shown. `HistoryLimiter` and `TokenLimiter` in `ag2.middleware` do a similar trim as middleware.
+Put injection policies (memory, alerts) before reduction policies (window, budget). Window and budget are targets: events orphaned by the cut (for example a tool result whose call was dropped) are removed too, and a cut that would leave nothing widens instead. A window that cuts through a batch of parallel tool results in the current tool round keeps the whole batch (from 1.4.2), so the window can be a little larger than requested. With `transparent=True` the policy adds a note saying how many events are shown. `HistoryLimiter` and `TokenLimiter` in `ag2.middleware` do a similar trim as middleware.
 
 ```python
 from ag2 import Agent
