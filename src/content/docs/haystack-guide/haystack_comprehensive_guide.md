@@ -630,6 +630,8 @@ print([(d.content, d.meta) for d in rows])
 
 `RecursiveDocumentSplitter` tries each entry in `separators` in turn (the default is paragraph, line, sentence, then space) and only falls back to the next when a piece is still longer than `split_length`. `split_unit` is `"word"`, `"char"` or `"token"`. Each chunk carries `split_id`, `source_id` and `page_number` metadata.
 
+From 3.6.0, `RecursiveDocumentSplitter` handles runs of blank lines and other whitespace differently, so chunk boundaries and counts can change for the same text. Re-split and re-index if you rely on stable chunk IDs.
+
 `MarkdownHeaderSplitter` cuts at Markdown headings and records where each chunk sits in the outline:
 
 ```python
@@ -1401,7 +1403,7 @@ Set `context_window` to your model's window in tokens, and leave headroom above 
 
 #### State and tools
 
-Tools can read from and write to the agent's state. In 3.x, reading by name requires an explicit `inputs_from_state` mapping:
+Tools can read from and write to the agent's state. In 3.x, reading by name requires an explicit `inputs_from_state` mapping. Since 3.6.0, a tool that reads a key missing from `state_schema` emits a `FutureWarning`; Haystack 3.7 will raise `ValueError` instead, so declare every key a tool reads:
 
 ```python
 from haystack.tools import tool
@@ -1433,7 +1435,7 @@ A tool can also receive the whole `State` by declaring a parameter typed as `hay
 
 `inputs_from_state` is a convenience, not a security boundary: if the model supplies an argument with the same name, the model's value wins and the state lookup is skipped. Read privileged values such as tenant or user IDs from a `State`-typed parameter instead (`state.get("tenant_id")`); the [multi-tenant recipe](/haystack-guide/haystack_recipes/#multi-tenant-customer-support-agent) shows the pattern.
 
-The Agent reserves ten state names, which cannot appear in `state_schema`: `step_count`, `token_usage`, `tool_call_counts` and `exit_reason` (run metadata, returned as outputs), and `max_agent_steps` (reserved from 3.5.0; initialisation raises `ValueError` if a custom key uses it), `continue_run`, `stop_run`, `tools`, `hook_context` and `context_tokens` (internal keys that hooks read or set).
+The Agent reserves eleven state names, which cannot appear in `state_schema`: `step_count`, `token_usage`, `tool_call_counts` and `exit_reason` (run metadata, returned as outputs), and `max_agent_steps` (reserved from 3.5.0; initialisation raises `ValueError` if a custom key uses it), `continue_run`, `stop_run`, `tools`, `hook_context`, `context_tokens` and `hook_point` (internal keys that hooks read or set). `hook_point` is reserved from 3.6.0 and holds the hook point currently running, so one hook registered at several points can tell them apart.
 
 #### Exit conditions
 

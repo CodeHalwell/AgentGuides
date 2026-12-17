@@ -186,8 +186,8 @@ Correlate logs with traces by logging the trace or request ID in your API layer.
 This is the guide's one place for resilience around the model and the agent loop. Several layers help:
 
 1. **Inside tools.** Return error strings the model can act on. Tool exceptions are reported to the model as error results unless the Agent has `raise_on_tool_invocation_failure=True`.
-2. **Chat generator.** `timeout` and `max_retries` on OpenAI-family generators retry transient API errors inside the client.
-3. **Provider fallback.** `FallbackChatGenerator` tries generators in order until one succeeds.
+2. **Chat generator.** `timeout` and `max_retries` on OpenAI-family generators retry transient API errors inside the client. Pass them explicitly: the `OPENAI_TIMEOUT` and `OPENAI_MAX_RETRIES` environment variables are deprecated as of 3.6.0 and Haystack 3.7 will ignore them. OpenAI generators now report a refusal as `finish_reason="content_filter"` (an Agent without tools then exits with `exit_reason="content_filter"`).
+3. **Provider fallback.** `FallbackChatGenerator` tries generators in order until one succeeds. Since 3.6.0 it can also move on when a reply is filtered or cut short: `fallback_on_content_filter=True` and `fallback_on_incomplete_response=True` (both off by default).
 4. **Loop bounds.** `max_agent_steps` and [`TokenBudgetHook`](/haystack-guide/haystack_advanced_agents_python/#token-budgets) cap cost; `exit_reason` in the result says why the run stopped, and can drive a `ConditionalRouter` downstream.
 5. **Around the run.** Retry with back-off for errors that escape the agent.
 
