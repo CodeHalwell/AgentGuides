@@ -39,6 +39,26 @@ agent = Agent(
 
 Only the Agent's own chat-generator calls count; tokens spent inside tools (including `AgentTool` sub-agents) or by other hooks do not. Give each sub-agent its own budget. To keep long runs within the context window rather than a spending limit, see [context management](/haystack-guide/haystack_comprehensive_guide/#context-management).
 
+### Per-tool budgets
+
+`ToolBudgetHook` (experimental, added in 3.6.0) is a `before_tool` hook that caps how many times each tool can be called in one run. A call over budget does not run; the model receives an error tool result saying the budget is used up, so it can finish with what it has. Keys in `budgets` are tool names, or `"*"` for a separate allowance for every tool without its own entry. Rejected calls do not count towards the budget, and tools no key covers are unlimited:
+
+```python
+from haystack.hooks.budget import ToolBudgetHook
+
+hooks = {"before_tool": [ToolBudgetHook(budgets={"search": 5, "*": 20})]}  # pass to Agent(..., hooks=hooks)
+```
+
+### Backup answers
+
+An Agent that stops at `max_agent_steps` often ends on a tool result, with no text answer. `BackupAnswerHook` (experimental, added in 3.6.0) is an `after_run` hook that makes one extra, tool-free call to its own chat generator when `exit_reason` is `"max_agent_steps"` (change this with `exit_reasons`) and appends the reply, so `last_message` is a best-effort answer. `exit_reason` stays `"max_agent_steps"`, so you can still tell a backup answer from a normal one. If the extra call fails, a warning is logged and the messages are left as they were, unless `raise_on_failure=True`:
+
+```python
+from haystack.hooks.backup_answer import BackupAnswerHook
+
+hooks = {"after_run": [BackupAnswerHook(chat_generator=OpenAIChatGenerator(model="%%model=openai-small%%"))]}
+```
+
 ### Step reminders
 
 `StepBudgetReminderHook` (experimental) is a `before_llm` hook that tells the model how many steps remain once it is within `remind_within_steps` calls of `max_agent_steps`, and asks it to wrap up. The model can ignore the reminder, so it complements the cap rather than replacing it:

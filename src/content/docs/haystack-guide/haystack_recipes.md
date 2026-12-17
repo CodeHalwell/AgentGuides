@@ -229,7 +229,7 @@ with tempfile.TemporaryDirectory() as tmp:
 
 ## Real-Time Data Retrieval Agent
 
-Live data comes from tools. `HTMLToDocument` needs `pip install trafilatura`. Here a small fetch-and-convert pipeline is exposed as a single tool with `PipelineTool`, alongside a function tool for prices.
+Live data comes from tools. `HTMLToDocument` needs `pip install trafilatura`. Pass `extract_metadata=True` (3.6.0) to add the page title, author, date, description and site name to each document's metadata. Here a small fetch-and-convert pipeline is exposed as a single tool with `PipelineTool`, alongside a function tool for prices.
 
 ```python
 from typing import Annotated
