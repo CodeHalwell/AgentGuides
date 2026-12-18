@@ -216,12 +216,12 @@
     },
     "semantic-kernel": {
       "registry": "pypi",
-      "version": "1.45.0",
+      "version": "1.48.0",
       "guide": "semantic-kernel-guide"
     },
     "Microsoft.SemanticKernel": {
       "registry": "nuget",
-      "version": "1.81.0",
+      "version": "1.83.0",
       "guide": "semantic-kernel-guide"
     },
     "claude-agent-sdk": {

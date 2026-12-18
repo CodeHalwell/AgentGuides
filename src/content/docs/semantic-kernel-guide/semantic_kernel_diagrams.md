@@ -247,7 +247,7 @@ Semantic Kernel                         Microsoft Agent Framework
 ─────────────────                       ─────────────────────────
 .NET  SK agent ── agent.AsAIAgent() ──▶ AIAgent   (works today)
 
-Py    KernelFunction ──as_agent_framework_tool()──X  broken in 1.45.0 (imports a renamed class)
+Py    KernelFunction ──as_agent_framework_tool()──X  broken in 1.48.0 (imports a renamed class)
       KernelFunction ──your wrapper (FunctionTool)──▶ tool for an Agent Framework Agent
 
       Kernel + services                 chat client, no kernel
