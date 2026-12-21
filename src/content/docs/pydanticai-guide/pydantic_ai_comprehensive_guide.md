@@ -171,7 +171,9 @@ async def fetch_user_data(ctx: RunContext[AppDependencies], user_id: int) -> str
     return f'User {user_id} from {db_url} ({len(history)} messages, attempt {attempt}, {model_name})'
 ```
 
-The most used fields are `deps`, `model`, `usage`, `messages`, `retry`, `max_retries`, `tool_name`, `tool_call_approved`, `run_id` and `metadata`.
+The most used fields are `deps`, `model`, `usage`, `messages`, `retry`, `max_retries`, `tool_name`, `tool_call_approved`, `run_id`, `metadata` and `user_id`.
+
+`user_id` is the end user a run is for. Pass it as `agent.run(..., user_id=...)` from your own authentication, never from client input. A run started from a tool or delegate without its own `user_id` inherits the parent's.
 
 ### ModelRetry
 
@@ -206,7 +208,38 @@ print(result.output)
 #> email='john@example.com' name='John Doe'
 ```
 
-When the retry budget is spent the run raises `UnexpectedModelBehavior`. For a failure that retrying cannot fix, raise `ToolFailed` instead: the model is told the call failed and no retry is spent.
+When the retry budget is spent the run raises a subclass of `UnexpectedModelBehavior`, so existing `except UnexpectedModelBehavior` handlers keep working. Catch the subclass when you need to know which budget ran out:
+
+- `ToolRetriesExceeded` has `tool_name`, `max_retries` and `last_cause` (`'validation_error'`, `'model_retry'`, `'unknown_tool'` or `'unavailable_tool'`). With `'unknown_tool'`, `tool_name` is text the model made up, so treat it as untrusted.
+- `OutputRetriesExceeded` has the same fields. `tool_name` is `None` when the output was not an output tool call, and `last_cause` can also be `'no_output'`.
+
+```python
+from pydantic_ai import Agent, RunContext
+from pydantic_ai.exceptions import ToolRetriesExceeded
+from pydantic_ai.messages import ModelResponse, ToolCallPart
+from pydantic_ai.models.function import AgentInfo, FunctionModel
+
+
+def always_bad_args(messages, info: AgentInfo) -> ModelResponse:
+    return ModelResponse(parts=[ToolCallPart('lookup', {'wrong': 1})])
+
+
+agent = Agent(FunctionModel(always_bad_args), retries=1)
+
+
+@agent.tool
+def lookup(ctx: RunContext[None], q: str) -> str:
+    return q
+
+
+try:
+    agent.run_sync('hi')
+except ToolRetriesExceeded as exc:
+    print(exc.tool_name, exc.max_retries, exc.last_cause)
+    #> lookup 1 validation_error
+```
+
+For a failure that retrying cannot fix, raise `ToolFailed` instead: the model is told the call failed and no retry is spent.
 
 ### Tools
 

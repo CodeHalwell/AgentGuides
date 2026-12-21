@@ -105,7 +105,7 @@ billing_agent = Agent('openai:%%model=openai%%', capabilities=[Instrumentation(s
 
 ### Usage and cost limits
 
-`UsageLimits` is checked during the run, not after it. The defaults are permissive: only `request_limit=50` is set.
+`UsageLimits` is checked during the run, not after it. The defaults are permissive: only `request_limit=50` is set. A run that is given no `usage_limits` emits a `RequestLimitApproachingWarning` once, when it is about to make its 40th request. Pass your own `UsageLimits` (for example `request_limit=200` for a long agentic run) to set the ceiling deliberately; the warning is not emitted for runs that are given limits.
 
 ```python
 from decimal import Decimal
@@ -459,6 +459,7 @@ assert pass_rate is not None and pass_rate >= 0.5, f'eval pass rate fell to {pas
 
 | Date | Change |
 |---|---|
+| 2026-12-21 | Documented the default request-limit warning and the retry-exceeded exceptions (added in 2.82.0). |
 | 2026-10-25 | Re-checked against pydantic-ai %%version=pydantic-ai%%; every example re-run offline. No corrections needed beyond a typo. |
 | 2026-10-21 | Rewritten around PydanticAI's own production features (instrumentation, limits, retries and fallback, concurrency, approvals, durability, testing and evals). Generic FastAPI, Docker, Kubernetes, Prometheus, Redis, nginx and Celery material removed. |
 | 2025-11 | First edition (1.x). |

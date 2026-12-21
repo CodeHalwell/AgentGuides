@@ -50,7 +50,7 @@
     },
     "pydantic-ai": {
       "registry": "pypi",
-      "version": "2.81.0",
+      "version": "2.83.0",
       "guide": "pydanticai-guide"
     },
     "google-adk": {
