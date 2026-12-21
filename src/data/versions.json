@@ -4,7 +4,7 @@
   "packages": {
     "agent-framework": {
       "registry": "pypi",
-      "version": "1.27.0",
+      "version": "1.29.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "Microsoft.Agents.AI": {
@@ -19,12 +19,12 @@
     },
     "Microsoft.AspNetCore.TestHost": {
       "registry": "nuget",
-      "version": "10.0.15",
+      "version": "11.0.1",
       "guide": "microsoft-agent-framework-guide"
     },
     "OpenTelemetry.Exporter.InMemory": {
       "registry": "nuget",
-      "version": "1.21.0",
+      "version": "1.22.0",
       "guide": "microsoft-agent-framework-guide"
     },
     "Microsoft.Extensions.AI.Evaluation.Quality": {
@@ -45,7 +45,7 @@
     "agent-framework-rs": {
       "name": "agent-framework",
       "registry": "crates",
-      "version": "0.17.0",
+      "version": "0.18.1",
       "guide": "microsoft-agent-framework-guide"
     },
     "pydantic-ai": {
