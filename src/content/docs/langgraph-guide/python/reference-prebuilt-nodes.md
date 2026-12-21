@@ -139,6 +139,32 @@ A list of raw tool-call dicts. The node skips message parsing and executes each 
 
 When any tool returns a `Command`, the node returns a list that may mix `ToolMessage` and `Command` objects. The graph runtime handles routing those commands to the appropriate next nodes.
 
+### Tool call id in run metadata
+
+From `langgraph-prebuilt` 1.2.0, `ToolNode` runs each tool with its own config, whose `metadata` carries the call's id as `lc_tool_call_id`. Traces of the tool's runs, and the checkpoints of any graph the tool invokes, can then be tied back to the call that started them. A tool reads it from its injected config (checked with a stub tool, no model needed):
+
+```python
+from langchain_core.tools import tool
+from langchain_core.messages import AIMessage
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import StateGraph, START, MessagesState
+from langgraph.prebuilt import ToolNode
+
+seen = {}
+
+
+@tool
+def ping(config: RunnableConfig) -> str:
+    """Ping."""
+    seen["call_id"] = config["metadata"]["lc_tool_call_id"]
+    return "pong"
+
+
+graph = StateGraph(MessagesState).add_node("tools", ToolNode([ping])).add_edge(START, "tools").compile()
+graph.invoke({"messages": [AIMessage("", tool_calls=[{"name": "ping", "args": {}, "id": "call_1"}])]})
+print(seen)   # {'call_id': 'call_1'}
+```
+
 ### `handle_tool_errors`
 
 | Value | Behaviour |
@@ -1087,6 +1113,7 @@ Mapping of the old arguments (`prompt`, `pre_model_hook`, `post_model_hook`, `st
 
 | Version | Change |
 |---|---|
+| 1.2.0 (prebuilt) | `ToolNode` puts each call's id in its run metadata as `lc_tool_call_id`. |
 | 1.1.0 (prebuilt) | `ToolRuntime.emit_output_delta()`, `ToolCallTransformer` and `ToolCallStream` added (used with the `"tools"` stream mode of `langgraph` 1.2.0). |
 | 1.0.2 (prebuilt) | `ToolRuntime` and `ToolCallRequest.override()` introduced; direct attribute assignment on `ToolCallRequest` deprecated. |
 | 1.0.0 (prebuilt) | `ValidationNode` deprecated (planned removal v2.0.0) — **no drop-in replacement**: `ToolNode(handle_tool_errors=True)` with a pydantic `args_schema` when tool execution is acceptable; use a custom validation node (`tool.args_schema.model_validate(tc["args"])`) for validate-only workflows where tools must not execute. `AgentState` / `AgentStatePydantic` **deprecated** — top-level re-export removed from `langgraph.prebuilt.__init__`, but still importable from `langgraph.prebuilt.chat_agent_executor`; scheduled for removal in v2.0.0. Use `MessagesState` or a custom `TypedDict` for new code. |

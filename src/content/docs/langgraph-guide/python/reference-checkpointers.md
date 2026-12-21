@@ -703,6 +703,29 @@ export LANGGRAPH_AES_KEY="your-16-char-key"
 encrypted_serde = EncryptedSerializer.from_pycryptodome_aes()
 ```
 
+### Restricting what a checkpoint can rebuild
+
+`JsonPlusSerializer` rebuilds custom classes (dataclasses, Pydantic models) from stored checkpoints. By default it logs a warning for a type it has not been told about, which a future release will turn into a block. Name the types you expect with `allowed_msgpack_modules`, a list of `(module, class)` tuples; an empty list blocks every custom type, and setting `LANGGRAPH_STRICT_MSGPACK=true` blocks them without code changes. A blocked object comes back as a plain `dict`, with a logged warning that gives the tuple to add. `allowed_json_modules` does the same for the older JSON checkpoint format.
+
+```python
+from dataclasses import dataclass
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+from langgraph.checkpoint.memory import InMemorySaver
+
+
+@dataclass
+class Profile:
+    name: str
+
+
+serde = JsonPlusSerializer(allowed_msgpack_modules=[(Profile.__module__, "Profile")])
+print(serde.loads_typed(serde.dumps_typed(Profile("Ada"))))   # Profile(name='Ada')
+saver = InMemorySaver(serde=serde)
+
+blocked = JsonPlusSerializer(allowed_msgpack_modules=[])
+print(blocked.loads_typed(blocked.dumps_typed(Profile("Ada"))))   # {'name': 'Ada'}, with a warning logged
+```
+
 All savers accept `serde=...` in their constructor. `InMemorySaver` accepts it too, via kwarg only.
 
 `EncryptedSerializer` appends the cipher name to the inner serialiser's type tag (`"msgpack+aes"`), and blobs whose type has no `+` suffix are passed straight to the inner `serde`. So you can turn encryption on for an existing deployment and still read the unencrypted checkpoints written before. AES-EAX is authenticated: tampered ciphertext fails to decrypt with a `ValueError`.

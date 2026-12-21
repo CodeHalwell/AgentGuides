@@ -251,6 +251,15 @@ print(asyncio.run(graph.ainvoke({"items": ["a", "b", "c"]})))   # {'items': [...
 
 **Sync nodes cannot have timeouts.** `add_node(..., timeout=...)` accepts a sync function, but `compile()` raises `ValueError: Node timeouts are only supported for async nodes`. This includes sync error handlers when `set_node_defaults(timeout=...)` is set, because the default timeout applies to handler nodes too. Make the node `async def`; for blocking code, call it with `await asyncio.to_thread(...)`.
 
+### `step_timeout`: a deadline for a whole step
+
+`step_timeout` is an attribute of the compiled graph (`graph.step_timeout = 30`), in seconds. It bounds a whole super-step rather than one node. Its behaviour differs by entry point (checked against `langgraph` %%version=langgraph%%):
+
+- **`ainvoke()` / `astream()`**: at the deadline the step's async nodes are cancelled and `TimeoutError` is raised. A sync node is not stopped; it keeps running in a worker thread until it returns.
+- **`invoke()` / `stream()`**: nothing can interrupt a running node, so `TimeoutError` is raised only after the step's nodes have returned. These calls emit a deprecation warning when `step_timeout` is set, and the setting will raise an error in LangGraph 1.4.
+
+Prefer a per-node `TimeoutPolicy` (above) when you need a deadline that works, and `step_timeout` only with the async entry points.
+
 ### Error handlers
 
 An error handler is a function registered with `add_node(..., error_handler=fn)` (or as a default with `set_node_defaults`). It runs when the node has failed and retries are exhausted. LangGraph injects the failure into the parameter annotated `NodeError`; the annotation is what matters, so `error: Exception` does not work (the call fails with `TypeError: missing 1 required positional argument`).
@@ -908,6 +917,7 @@ for mode, data in graph.stream(
 
 | Version | Change |
 |---|---|
+| 1.3.5 (at the latest) | Using `step_timeout` with `invoke()` / `stream()` is deprecated (it cannot stop a running node) and will raise an error in 1.4. `ainvoke()` / `astream()` cancel async nodes at the deadline. |
 | 1.2.0 | `TimeoutPolicy` (`run_timeout`, `idle_timeout`, `refresh_on`) and `timeout=` on nodes, tasks and `Send`. Node `error_handler=` and `set_node_defaults()`. `Runtime.heartbeat()`. `RunControl` and cooperative draining (`runtime.control`, `runtime.drain_requested`, `runtime.drain_reason`). Experimental `stream_events(version="v3")`. |
 | 1.1.x | 1.1.0: `version="v2"` for `invoke`/`stream`, with typed `StreamPart` dicts and `GraphOutput`. 1.1.3: `Runtime.execution_info` (`ExecutionInfo`). 1.1.5: `ExecutionInfo.checkpoint_ns` and `task_id`. |
 | 1.0 | Python 3.9 dropped (`langgraph` 1.0.0 requires Python 3.10+). `AgentState`, `AgentStatePydantic` **deprecated** in `langgraph.prebuilt` (top-level re-export removed from `__init__`; still importable from `langgraph.prebuilt.chat_agent_executor`; scheduled removal in v2.0.0) — use `MessagesState` or a custom TypedDict for new code. `create_react_agent` is **deprecated** per official LangGraph v1 migration docs in favour of `langchain.agents.create_agent` (separate `langchain` package; `pip install langchain`). It remains in `langgraph.prebuilt` for backwards compatibility. `ns`, `when`, `resumable`, `interrupt_id` removed from `Interrupt` (in v0.6). |
