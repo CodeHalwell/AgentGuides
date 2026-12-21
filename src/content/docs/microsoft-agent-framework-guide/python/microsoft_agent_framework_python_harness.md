@@ -1212,6 +1212,7 @@ AgentLoopMiddleware(
     fresh_context: bool = False,      # restart each iteration from the original request
     return_final_only: bool = False,  # return only the last iteration's response
     additional_instructions: str | None = None,
+    budget: AgentBudget | None = None,  # added in 1.29.0: token, cost and time limits
 )
 ```
 
@@ -1239,6 +1240,46 @@ Two other ways to build the stop condition:
 
 - **LLM judge.** `AgentLoopMiddleware.with_judge(judge_client, criteria=[...], max_iterations=5)` asks a second model for a structured `JudgeVerdict(answered: bool, reasoning: str)` after every iteration, and feeds the reasoning back as the next prompt. The judge sees the request and every answer, so point it at a trusted endpoint.
 - **Ready-made predicates.** `todos_remaining(looping_modes=None)` keeps looping while the agent's `TodoProvider` has open items, and `background_tasks_running()` keeps looping while `BackgroundAgentsProvider` tasks are still running. Pair them with `next_message=todos_remaining_message` / `background_tasks_running_message`. `create_harness_agent(...)` wires all of the harness providers plus this loop in one call (next section).
+
+### Limiting spend with `AgentBudget`
+
+`AgentBudget` (experimental, `ExperimentalFeature.HARNESS`) caps what one invocation of the loop may spend. Pass it as `budget=` to `AgentLoopMiddleware` or to `AgentLoopMiddleware.with_judge()`. Every field is optional, and the limits are inclusive.
+
+| Field | Meaning |
+|---|---|
+| `max_tokens` | Cumulative tokens, counting `current_tokens` |
+| `max_cost` | Cumulative estimated cost, counting `current_cost`. Needs `costs_per_million` or `cost_for_usage` |
+| `max_duration` | Seconds, measured from when the run starts executing (for a stream, from first consumption) |
+| `current_tokens`, `current_cost` | Seeds for spend you have already made; each invocation starts a fresh meter, so you keep any ledger across calls |
+| `costs_per_million` | Rates per million tokens. A `"default"` key is required; other keys are `input_token_count`, `output_token_count`, `cache_read_input_token_count`, `cache_creation_input_token_count` and `reasoning_output_token_count` |
+| `cost_for_usage` | Alternative: a synchronous function that takes each iteration's `AgentResponse` and returns its cost. Not allowed together with `costs_per_million` |
+| `inject_status_message` | Adds a user message with spend and limits to each continuation |
+
+The framework supplies no prices, so the rates are yours. Token and cost limits are checked before the first dispatch and after each completed iteration, so the last iteration can overshoot. The judge's own usage and agents called by tools are not counted.
+
+```python
+from agent_framework import Agent, AgentBudget, AgentLoopMiddleware
+
+loop = AgentLoopMiddleware(
+    should_continue,
+    max_iterations=20,
+    budget=AgentBudget(
+        max_tokens=200_000,
+        max_cost=0.50,
+        max_duration=120,
+        costs_per_million={"default": 3.0, "output_token_count": 15.0},
+    ),
+)
+agent = Agent(client=client, instructions="Work step by step.", middleware=[loop])
+
+response = await agent.run("Do the task")
+print(response.additional_properties["loop_exit_reason"])
+print(response.additional_properties["loop_budget"])
+```
+
+When a limit stops the loop, `loop_exit_reason` is `"token_budget_exceeded"`, `"cost_budget_exceeded"` or `"time_budget_exceeded"`; the other values are `"iteration_cap_reached"` and `"completed"` (the judge decided the request was answered). `loop_budget` reports `current_tokens` and `current_cost` (the seeds), `run_tokens` and `run_cost` (new spend, `None` if the provider did not report enough usage), and `elapsed_seconds`. With a stub client that reports 500 tokens per iteration, `max_tokens=1_200` stops after three iterations with `run_tokens` of 1500.
+
+A duration limit on a non-streaming run is only checked between iterations. When streaming, it can interrupt the stream, and then `agent.run(..., stream=True)` raises `AgentLoopBudgetTimeoutError` (a `TimeoutError`) with the spend so far in `.loop_budget` instead of returning a final response. `create_harness_agent` has no `budget` parameter; build the loop yourself if you need one.
 
 ## `create_harness_agent` — everything wired together
 
@@ -1303,5 +1344,6 @@ The function itself is stable, but some features it can switch on are experiment
 
 | Date | Version | Changes |
 |---|---|---|
+| 2026-12-21 | 1.29.0 | Added `AgentBudget` (token, cost and time limits for `AgentLoopMiddleware`), `AgentLoopBudgetTimeoutError` and the `loop_exit_reason` / `loop_budget` response properties. |
 | 2026-11-16 | 1.26.0 | Marked `MemoryContextProvider`, `MemoryFileStore` and `MemoryStore` as deprecated (removal after 2026-12-31) and pointed to `FileMemoryProvider`. Documented `loop_return_final_only` on `create_harness_agent`. |
 | 2026-10-24 | 1.22.0 | Corrected the `TodoFileStore` and `MemoryFileStore` directory layouts (the provider's `source_id` is part of the path and file name) and the `history_message_filter` example (`Message` is not a dataclass and its contents are `Content` objects); marked `history_dumps` / `history_loads` deprecated. |
