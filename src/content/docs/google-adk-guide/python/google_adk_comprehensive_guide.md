@@ -652,6 +652,7 @@ async def converse(runner: InMemoryRunner, user_id: str, session_id: str) -> Non
 - `send_content` sends a text turn, `send_realtime` streams audio or video chunks, `send_activity_start` / `send_activity_end` mark speech when you do your own voice-activity detection, and `close` ends the session.
 - Tools work in live sessions; a tool with a parameter annotated `LiveRequestQueue` receives a stream of its own.
 - `LlmAgent.DEFAULT_LIVE_MODEL` is ADK's built-in default live model (`gemini-live-2.5-flash-native-audio` in this release); live model names change often, so set the one your project has access to.
+- `RunConfig.enable_live_context_updates` is on by default from 2.17.0; pass `enable_live_context_updates=False` to opt out.
 - `adk web` and `adk api_server` expose this as the `/run_live` WebSocket endpoint.
 
 `RunConfig` options for live sessions (speech, transcription, session resumption, context window compression) are in [Runner, App and Sessions](/google-adk-guide/python/runner-and-sessions/#runconfig).
