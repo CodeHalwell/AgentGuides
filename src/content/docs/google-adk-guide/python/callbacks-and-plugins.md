@@ -44,7 +44,7 @@ Set these as fields on `LlmAgent` (or `BaseAgent` for agent-level hooks). Each a
 |---|---|---|
 | `before_agent_callback` | `(callback_context)` | `types.Content` → replace agent reply; `None` → proceed |
 | `after_agent_callback` | `(callback_context)` | `types.Content` → override output; `None` → proceed |
-| `before_model_callback` | `(callback_context, llm_request)` | `LlmResponse` → skip the LLM call; `None` → proceed |
+| `before_model_callback` | `(callback_context, llm_request)` | `LlmResponse` → skip the LLM call; `None` → proceed. In live (streaming) runs, edits it makes to the request config and tools are discarded (2.16.0+); set them on the agent instead. |
 | `after_model_callback` | `(callback_context, llm_response)` | `LlmResponse` → replace response; `None` → proceed |
 | `on_model_error_callback` | `(callback_context, llm_request, error)` | `LlmResponse` → swallow the error; `None` → re-raise |
 | `before_tool_callback` | `(tool, args, tool_context)` | `dict` → skip the tool, use dict as result; `None` → proceed |

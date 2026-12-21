@@ -1509,6 +1509,20 @@ agent = LlmAgent(
 )
 ```
 
+To build a skill from `SKILL.md` text you already hold as a string, use `load_skill_from_markdown` (2.16.0+). It parses the YAML frontmatter and returns a `Skill`:
+
+```python
+from google.adk.skills import load_skill_from_markdown
+
+skill = load_skill_from_markdown("""---
+name: python-helper
+description: Helps write and explain Python code.
+---
+Use this skill when the user asks for help with Python.
+""")
+toolset = SkillToolset(skills=[skill])
+```
+
 **Tools the model receives:**
 
 | Tool name | Purpose |

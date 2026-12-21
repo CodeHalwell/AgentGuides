@@ -81,6 +81,7 @@ toolset = McpToolset(
     elicitation_callback=None,        # answer server-initiated elicitation requests
     tool_list_cache_ttl_seconds=None, # cache list_tools results for this long
     credential_key=None,              # key for storing/loading this credential in credential service
+    include_output_schema=None,       # None: send MCP outputSchema unless > 16,384 chars
 )
 ```
 
@@ -90,6 +91,7 @@ All args are keyword-only (see `mcp_toolset.py`). Key behaviours:
 - **Auth** — `auth_scheme` + `auth_credential` drive ADK's auth flow; exchanged tokens are injected as `Authorization` headers on each MCP request (`mcp_toolset.py`).
 - **Progress** — `progress_callback` can be a single `ProgressFnT(progress, total, message)` or a factory that returns per-tool callbacks.
 - **Resources** — set `use_mcp_resources=True` to expose MCP resources via a `load_mcp_resource` tool that the model can call.
+- **Output schemas** — `include_output_schema` (2.17.0+; also on `McpTool` and `McpToolsetConfig`) controls whether a tool's MCP `outputSchema` is sent to the model as `response_json_schema`, which only applies when the `JSON_SCHEMA_FOR_FUNC_DECL` feature is enabled. `True` always sends it, `False` never does, and the default `None` drops any schema that serialises to more than 16,384 characters, logging a warning.
 - **Credential key** — `credential_key` is a user-specified string used to load and save this toolset's credential in a credential service. When two toolsets share the same `credential_key`, they share the same exchanged token, avoiding duplicate OAuth flows.
 
 ## Sampling (reverse-MCP)
@@ -252,6 +254,27 @@ agent = RemoteA2aAgent(name="r", agent_card="https://remote.example.com/.well-kn
 ```
 
 `ParametersConfig` carries `request_metadata` and `client_call_context` per outgoing message. Modify it inside a `before_request` hook; the return value `(message, params)` is forwarded to the A2A send call. `after_request` receives each incoming `A2AEvent` and can filter or transform it. See `a2a/agent/config.py`.
+
+### File URIs and the default task store
+
+Since 2.17.0, A2A conversion **denies file URIs by default**: a `FileData` part with a URI becomes a text placeholder, and URIs nested in `FunctionResponse.parts` are stripped. Opt in with a `FileUriPolicy` on whichever side should accept them. Prefixes are passed as separate arguments, and each must be an absolute URI ending in `/`, with no query or fragment.
+
+```python
+from google.adk.a2a.agent.config import A2aRemoteAgentConfig
+from google.adk.a2a.converters import FileUriPolicy
+from google.adk.a2a.executor.a2a_agent_executor import A2aAgentExecutor
+from google.adk.a2a.executor.config import A2aAgentExecutorConfig
+
+policy = FileUriPolicy.allow_prefixes("https://files.example.com/public/")
+# FileUriPolicy.allow_all() disables the check; avoid it on public endpoints.
+
+client_cfg = A2aRemoteAgentConfig(file_uri_policy=policy)          # for RemoteA2aAgent(config=...)
+server_cfg = A2aAgentExecutorConfig(file_uri_policy=policy)        # for A2aAgentExecutor(runner=..., config=...)
+```
+
+`file_uri_policy` and a custom `a2a_part_converter` are mutually exclusive; setting both raises a validation error. To use the executor config with `to_a2a`, build the executor in `agent_executor_factory=lambda runner: A2aAgentExecutor(runner=runner, config=server_cfg)`.
+
+Since 2.16.0, the default in-memory task store used by `to_a2a` drops finished tasks after one hour, holds at most 10,000 tasks, and scopes authenticated tasks to their creator. Pass `task_store` (or `task_store_uri` to `get_fast_api_app`) if you need longer retention or cross-user lookup.
 
 ## MCP server from ADK agent
 
@@ -690,5 +713,5 @@ asyncio.run(main())
 - `RemoteA2aAgent` with `use_legacy=True` (the default) talks the legacy A2A protocol. Set `use_legacy=False` after upgrading both peers.
 - `to_a2a` builds **in-memory** services when `runner=None`. For production, build your own `Runner` with Vertex / database services and pass it explicitly.
 - `use_mcp_resources=True` on `McpToolset` adds a `load_mcp_resource` tool and injects available resources into the agent context — disabled by default to keep the prompt small.
-- A2A classes under `google.adk.a2a` are `@a2a_experimental` — expect breaking changes.
+- A2A classes under `google.adk.a2a` are experimental — expect breaking changes. The `@a2a_experimental` decorator is deprecated as of 2.17.0 in favour of `experimental(FeatureName.X)` from `google.adk.features`, and emits a `DeprecationWarning`.
 - MCP connection params use `StdioServerParameters` from `mcp`, not from ADK. Import it from `mcp` (or `mcp.client.stdio`) depending on your `mcp` version.

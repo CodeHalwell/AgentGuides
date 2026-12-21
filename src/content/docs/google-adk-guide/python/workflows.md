@@ -210,7 +210,21 @@ async def safe_fetch(node_input: str, ctx): ...
 | `max_delay` | `60.0` s | Cap on inter-retry delay. |
 | `backoff_factor` | `2.0` | Multiplier applied after each failure. |
 | `jitter` | `1.0` | Randomness injected into delay (`0.0` = no jitter). |
-| `exceptions` | `None` | List of exception class names or classes to retry on. `None` = retry on any exception. |
+| `exceptions` | `None` | List of exception class names or classes to retry on. `None` = retry on any exception except `WorkflowConfigurationError` and `WorkflowInvariantError`, which are never retried. A listed class also covers its subclasses. |
+
+`RetryConfig` also exposes the policy as two methods, `should_retry(exception, attempt_count)` and `get_retry_delay(attempt_count)`, with 1-based attempt counts. They are useful for unit-testing a policy without running a workflow:
+
+```python
+from google.adk.workflow import RetryConfig
+
+policy = RetryConfig(max_attempts=3, exceptions=[ConnectionError], jitter=0.0)
+policy.should_retry(ConnectionError(), 1)   # True
+policy.should_retry(ValueError(), 1)        # False: not in `exceptions`
+policy.should_retry(ConnectionError(), 3)   # False: attempts exhausted
+policy.get_retry_delay(3)                   # 4.0 (1.0 * 2.0 ** 2, capped at max_delay)
+```
+
+Two behaviours changed in 2.16.0. `Workflow.retry_config` is frozen after construction, so assigning to it (including inside `model_post_init`) raises `pydantic.ValidationError`; pass it to the constructor or to `node(workflow, retry_config=...)`. And a child node's own `retry_config` now replaces the workflow's for that child, rather than falling back to a whole-workflow retry.
 
 ```python
 from google.adk.workflow import RetryConfig, node, Workflow, START
