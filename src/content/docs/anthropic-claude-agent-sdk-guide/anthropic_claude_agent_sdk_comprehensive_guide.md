@@ -147,7 +147,7 @@ your code ──► query() / ClaudeSDKClient ──► Claude Code CLI subproce
 |---|---|---|
 | `SystemMessage` | `subtype="init"` at the start; also other system events | `subtype`, `data` (a dict; `data["session_id"]` on init) |
 | `AssistantMessage` | each model turn | `content` (list of blocks), `model`, `usage`, `session_id` |
-| `UserMessage` | tool results fed back to the model | `content`, `uuid`, `tool_use_result` |
+| `UserMessage` | tool results fed back to the model | `content`, `uuid`, `tool_use_result` (typed `Any`: a dict for many built-in tools, but a list for MCP tools or a string for failed or denied calls, so check its type before reading keys) |
 | `ResultMessage` | last message of each turn | `result`, `is_error`, `subtype`, `total_cost_usd`, `usage`, `model_usage`, `num_turns`, `session_id`, `structured_output`, `terminal_reason`, `api_error_status` |
 | `StreamEvent` | only with `include_partial_messages=True` | `event` (raw API stream event) |
 | `RateLimitEvent` | when a rate-limit state changes | `rate_limit_info` |
@@ -451,7 +451,7 @@ Permission checks run in this order: hooks → deny rules → permission mode �
 | `"auto"` | The CLI's classifier decides whether a call is safe to run |
 | `"bypassPermissions"` | Everything runs. Only inside a disposable sandbox |
 
-The mode can be changed mid-session with `await client.set_permission_mode("acceptEdits")`.
+The mode can be changed mid-session with `await client.set_permission_mode("acceptEdits")`. It returns `{"mode": ...}` with the mode now in effect, or `None` if Claude Code did not report one. The two can differ: if you ask for `"auto"` while a model change is still being applied and another mode is set before it finishes, the request succeeds with that other mode. Keep the returned mode, not the argument.
 
 With `"auto"`, the classifier's safety check can be unreachable, for example behind a gateway that drops it. The CLI then refuses the calls that need it. Set `ask_when_auto_mode_cannot_check=True` (added in 0.2.194) to send those calls to `can_use_tool` instead, with `context.auto_mode_unchecked` set to `True`. It has no effect without `can_use_tool`, and it is only safe where a person answers the callback: one that allows everything would run those calls with no check. Calls still fail closed if the check errors or times out, and under auto-mode deny rules.
 
@@ -1286,7 +1286,7 @@ class ClaudeSDKClient:
     def receive_response(self) -> AsyncIterator[Message]: ...
     async def interrupt(self) -> None: ...
     async def set_model(self, model: str | None = None) -> None: ...
-    async def set_permission_mode(self, mode) -> None: ...
+    async def set_permission_mode(self, mode) -> SDKControlSetPermissionModeResponse | None: ...
     async def get_context_usage(self) -> ContextUsageResponse: ...
     async def get_mcp_status(self) -> McpStatusResponse: ...
     async def toggle_mcp_server(self, server_name: str, enabled: bool) -> None: ...
