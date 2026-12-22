@@ -44,7 +44,7 @@ The OpenAI Agents SDK requires Python 3.10 or newer and can be installed via pip
 pip install "openai-agents==%%version=openai-agents%%"
 ```
 
-> **Requirements:** Python 3.10 or newer. Since 0.21.0 the SDK requires `openai>=3.0.0,<4` (the `openai` v3 client uses HTTPX2); pip resolves this for you. See [Breaking changes by version](#breaking-changes-by-version) below.
+> **Requirements:** Python 3.10 or newer. Since 0.28.0 the SDK requires `openai>=3.48.0,<4` (the `openai` v3 client uses HTTPX2); pip resolves this for you. See [Breaking changes by version](#breaking-changes-by-version) below.
 
 For development with optional features, install with extras:
 
@@ -200,6 +200,33 @@ agent = Agent(
 - `mcp_servers` (list): MCP servers whose tools the agent can use
 
 Agents are generic over the context type: `Agent[MyContext](...)`.
+
+**Cloning.** `agent.clone(**changes)` returns a copy with the given fields replaced. The copy is shallow: any list you do not pass (`tools`, `handoffs`, `mcp_servers`, guardrails) is the *same list object* as the original's, so appending to one agent's list changes both. Pass a new list when the clone should own it:
+
+```python
+from agents import Agent, function_tool
+
+@function_tool
+def search(query: str) -> str:
+    """Search the knowledge base."""
+    return "no results"
+
+@function_tool
+def refund(order_id: str) -> str:
+    """Refund an order."""
+    return f"refunded {order_id}"
+
+base = Agent(name="Support", instructions="Help customers.", tools=[search])
+
+shared = base.clone(name="Shared")
+shared.tools.append(refund)
+print(len(base.tools))  # 2: the original gained the tool too
+
+base = Agent(name="Support", instructions="Help customers.", tools=[search])
+own = base.clone(name="Own", tools=[*base.tools])
+own.tools.append(refund)
+print(len(base.tools), len(own.tools))  # 1 2
+```
 
 ### Runner
 
@@ -793,6 +820,8 @@ async def main():
 
 asyncio.run(main())
 ```
+
+`ModelBehaviorError` also covers a Responses call that comes back with status `failed` or `incomplete`. Since 0.22.0 the non-streaming path raises it, as the streaming path already did. Catch it where you already handle bad model output, and retry or fall back to another model there. `ModelSettings.retry` can do this for you.
 
 ---
 
@@ -3074,7 +3103,27 @@ async def main():
 asyncio.run(main())
 ```
 
-For continuous microphone input, pass a `StreamedAudioInput` instead of `AudioInput`; the pipeline then detects turns itself. `VoicePipelineConfig` sets the STT and TTS models, voice and tracing options.
+For continuous microphone input, pass a `StreamedAudioInput` instead of `AudioInput`; the pipeline then detects turns itself. `VoicePipelineConfig` sets the voice, model provider and tracing options.
+
+**Default models.** Since 0.28.0 the pipeline transcribes with `gpt-transcribe` and speaks with `gpt-realtime-2.1-mini`, which the SDK drives over a separate Realtime WebSocket for each text segment. Realtime output is generative, so the spoken words can differ slightly from the text the agent produced. Any other TTS model name goes through the Speech API, which reads the text as written. If you upgraded from an earlier release, check the voice and speed you set. To keep the Speech API, name the models explicitly:
+
+```python
+from agents import Agent
+from agents.voice import (
+    SingleAgentVoiceWorkflow, TTSModelSettings, VoicePipeline, VoicePipelineConfig,
+)
+
+agent = Agent(name="Assistant", instructions="Keep answers short.", model="%%model=openai%%")
+
+pipeline = VoicePipeline(
+    workflow=SingleAgentVoiceWorkflow(agent),
+    stt_model="gpt-transcribe",
+    tts_model="gpt-4o-mini-tts",  # Speech API, reads the text as written
+    config=VoicePipelineConfig(tts_settings=TTSModelSettings(voice="ash")),
+)
+```
+
+For `RealtimeRunner` sessions, input transcription now defaults to `gpt-live-transcribe`. Set `model_settings["input_audio_transcription"]` (for example `{"model": "gpt-4o-mini-transcribe", "language": "en"}`) to choose another model.
 
 ---
 
@@ -3406,7 +3455,8 @@ To switch transport globally instead, call `set_default_openai_responses_transpo
 
 | Version | Date | Changes |
 |---------|------|---------|
-| %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.27.0 (no migration needed). Added the `on_function_tool_call_id` tracing hook, the `max_completion_tokens` mapping and `recognize_extended_content_filter`. |
+| %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.29.0. 0.28.0 raised the `openai` floor to 3.48 and changed voice defaults (`gpt-realtime-2.1-mini` speech, `gpt-transcribe` and `gpt-live-transcribe` transcription); documented them, `Agent.clone()` sharing and `ModelBehaviorError` on failed Responses. |
+| 0.27.0 | December 2026 | Bumped (no migration needed). Added the `on_function_tool_call_id` tracing hook, the `max_completion_tokens` mapping and `recognize_extended_content_filter`. |
 | %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.26.1 (no migration needed). Added non-object output wrapping, MCP `tool_filter` and `tool_meta_resolver`, and the `TraceProvider.is_disabled()` note. |
 | %%version=openai-agents%% | %%versions-checked%% | Added custom `tool_use_behavior` functions, tool search and namespaces, and `ToolOutputTrimmer`. |
 | %%version=openai-agents%% | 2026-10-24 | Audit: wrapped the run-result snippet in an async function; removed an incorrect claim that the cheap-model example used the SDK default model; noted the sandbox example's `data/` prerequisite. |

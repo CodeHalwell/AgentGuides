@@ -84,6 +84,7 @@ This guide targets **`openai-agents` %%version=openai-agents%%**. The SDK is ver
 
 | Release | Changes |
 |---------|---------|
+| 0.28 | **Breaking:** requires `openai>=3.48.0,<4`. Voice pipelines speak with `gpt-realtime-2.1-mini` by default and transcribe with `gpt-transcribe`; Realtime sessions transcribe input with `gpt-live-transcribe` by default. |
 | 0.27 | Tracing processors can opt in to function tool call IDs (`on_function_tool_call_id`); realtime tool start and end events carry the call ID. Sandbox, MCP and SQLite memory fixes; provider payloads and error details are redacted in SDK logs. |
 | 0.26.2 | On `api.openai.com`, `max_tokens` is sent as `max_completion_tokens`. `OpenAIChatCompletionsModel(recognize_extended_content_filter=True)` maps extended content-filter reasons to refusals. Per-call tool approval decisions survive a change of the approval default. |
 | 0.26 | **Breaking:** Runloop sandbox provider and its `runloop` extra removed. `handoff(..., failure_error_function=...)` returns handoff invocation errors to the calling agent; default tool-error text shortened. Session helpers `coerce_session_settings`, `resolve_session_limit` and `await_session_mutation` exported from `agents.memory`. Docker sandbox: `InContainerMountStrategy` is rejected (use `DockerVolumeMountStrategy`, and start a fresh session); privileged containers are not reused. Custom `TraceProvider` classes must implement `is_disabled()`. An input-guardrail tripwire now stops queued function tools. |
@@ -129,6 +130,7 @@ Ready? **[Start Zero → Hero Step 1 →](/openai-agents-sdk-guides/openai_agent
 
 | Date | Version | Changes | Reviewer |
 |------|---------|---------|----------|
+| 2026-12-22 | %%version=openai-agents%% | Weekly update: 0.28 breaking changes (openai floor, voice and realtime defaults) in the release table and the voice section; `Agent.clone()` sharing; `ModelBehaviorError` on failed Responses. | Claude routine |
 | 2026-10-24 | %%version=openai-agents%% | Deep-dive audit: ran every example against a scripted model; fixed recipes whose handoff chains could not return their declared output type, concurrent runs sharing one session, and an invented confidence score; documented approval versus tool-guardrail ordering (`ToolExecutionConfig`); expanded the multi-agent page (`handoff()` options, `as_tool()` options); FastAPI streaming now handles errors and disconnects. | — |
 | 2026-10-21 | %%version=openai-agents%% | Rewrote the production guide around the SDK's own controls and the middleware stub as a hooks, tool-guardrails and approvals page; added realtime/voice, hosted MCP and testing sections; folded the "2025 features" page into the comprehensive guide and this page (one release table). | — |
 | 2026-10-21 | %%version=openai-agents%% | Re-verified all code against the current release; replaced non-existent APIs; corrected the breaking-changes summary (MCP failure default was stated backwards); "What's new" rewritten from the upstream changelog. | — |

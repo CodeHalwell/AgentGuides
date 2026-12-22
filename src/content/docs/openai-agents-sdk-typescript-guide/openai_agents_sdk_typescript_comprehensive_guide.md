@@ -1127,6 +1127,24 @@ await withTrace(
 );
 ```
 
+Since 0.25 you can list and remove processors too, for libraries that register one and need to take it down again. `getTraceProcessors()` returns a snapshot, and `removeTraceProcessor(processor)` removes every registration of that instance. Neither flushes or shuts the processor down; that stays with whoever owns it. Both throw a `UserError` if an older copy of `@openai/agents-core` installed the global provider first, so check `supportsTraceProcessorManagement()` before relying on them. Remove processors between traces, not during one.
+
+```typescript
+import {
+  addTraceProcessor,
+  getTraceProcessors,
+  removeTraceProcessor,
+  supportsTraceProcessorManagement,
+} from '@openai/agents';
+
+addTraceProcessor(new ConsoleProcessor());
+if (supportsTraceProcessorManagement()) {
+  const [processor] = getTraceProcessors().slice(-1);
+  removeTraceProcessor(processor);
+  await processor.shutdown();
+}
+```
+
 What appears in traces (`traceIncludeSensitiveData`), disabling tracing, and flushing in short-lived processes are covered in [Production](/openai-agents-sdk-typescript-guide/openai_agents_sdk_typescript_production_guide/#tracing-and-data-controls). Observability vendors (Langfuse, Braintrust, Arize/OpenInference and others) publish processors for this SDK.
 
 ---
@@ -1255,7 +1273,8 @@ The release table, with breaking changes, is on the [overview page](/openai-agen
 
 | Version | Date | Changes |
 |---------|------|---------|
-| %%version=@openai/agents%% | %%versions-checked%% | Bumped to the current release (no breaking changes for this guide; 0.23.0 fixes approvals, MCP cache refresh and compaction). Added `toolUseBehavior` and MCP `toolFilter` / `invalidateToolsCache()`. |
+| %%version=@openai/agents%% | %%versions-checked%% | Bumped to 0.25.0 (no breaking changes; added `getTraceProcessors()`, `removeTraceProcessor()` and `supportsTraceProcessorManagement()`). |
+| 0.23.2 | December 2026 | Bumped to the current release (no breaking changes for this guide; 0.23.0 fixes approvals, MCP cache refresh and compaction). Added `toolUseBehavior` and MCP `toolFilter` / `invalidateToolsCache()`. |
 | %%version=@openai/agents%% | 2026-10-24 | Audit: all blocks re-run; noted the `ToolCallError` wrapping of tool guardrail tripwires and the sandbox example's `./data` prerequisite. |
 | %%version=@openai/agents%% | %%versions-checked%% | Rewritten. Every block now compiles under `tsc --strict` with its own imports and runs against `ScriptedModel`. Added `agent.asTool()`, hosted tools (the old section showed hand-written look-alikes), programmatic tool calling, MCP (moved from the features page, with the correct Git server), guardrails, sessions with a custom `Session`, tracing processors, realtime and sandbox agents. Fixed a tool schema that threw at definition time (dates, root unions) and typed-output examples that ignored `outputType`. Removed generic router, factory and retry classes. Moved the breaking-changes table to the overview. |
 | %%version=@openai/agents%% | 2026-10-21 | Earlier pass: rewrote the core primitives against the real API; fixed install commands; replaced non-existent APIs; Zod 4 fixes. |
