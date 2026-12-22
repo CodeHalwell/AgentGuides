@@ -458,6 +458,8 @@ const sandboxed: Options = {
 };
 ```
 
+Besides `allowedDomains`, `sandbox.network` takes `deniedDomains`, `strictAllowlist`, `allowLocalPorts` and, in recent releases, `allow`, `ask` and `deny` rule lists. A rule is a domain string or an object with `domain`, and optionally `path`, `when` and `access`. An `ask` rule can also set `reason` and `yesLasts` (`'request'` or `'session'`). These come from the `sandbox` schema in the 0.3.355 type definitions; check them against your installed version before relying on them.
+
 `autoAllowBashIfSandboxed` defaults to `false`: since 0.3.325 sandboxed Bash commands still go through the permission flow (`canUseTool`, rules, permission mode) unless you set it to `true`, as above. Set it only when the sandbox, not an approval prompt, is the control you rely on.
 
 ---
@@ -632,7 +634,7 @@ description: Run a security vulnerability scan
 Analyse the codebase for SQL injection, XSS, exposed credentials and insecure configuration.
 ```
 
-- `settingSources` decides where skills, `.claude/commands/` files and `CLAUDE.md` are read from. Omitted, it loads user, project and local sources. If you set it, keep `'project'` for `<cwd>/.claude/skills/` (and parent directories up to the repository root) and `'user'` for `~/.claude/skills/`. `settingSources: []` finds no skills.
+- `settingSources` decides where skills, `.claude/commands/` files and `CLAUDE.md` are read from. Omitted, it loads user, project and local sources. If you set it, keep `'project'` for `<cwd>/.claude/skills/` (and parent directories up to the repository root) and `'user'` for `~/.claude/skills/`. `settingSources: []` finds no skills. Because `'project'` and `'local'` load by default and can run commands such as hooks from files in or above `cwd` without asking, pass `[]` when the folder is not one you trust. That is not a sandbox: the agent can still run tools there.
 - `skills` scopes which discovered skills the model may invoke: `'all'`, a list of names (the directory name, or `plugin:skill` for a plugin's skill), or `[]` for none. Wildcards such as `'docs:*'` are rejected. If you also pass `tools`, include `'Skill'` in it.
 
 ```typescript
