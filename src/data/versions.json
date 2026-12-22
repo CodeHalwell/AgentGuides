@@ -211,7 +211,7 @@
     },
     "agno": {
       "registry": "pypi",
-      "version": "3.3.4",
+      "version": "3.3.5",
       "guide": "agno-guide"
     },
     "semantic-kernel": {

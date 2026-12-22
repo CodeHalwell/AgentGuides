@@ -887,6 +887,35 @@ What a blocked run looks like: `run()` does not raise. It returns a `RunOutput` 
 
 Built-in guardrails (`agno.guardrails`): `PromptInjectionGuardrail` (phrase list, `injection_patterns=` to replace it), `PIIDetectionGuardrail` (SSNs, card numbers, emails, phone numbers; `mask_pii=True` masks instead of blocking; `custom_patterns=`), `OpenAIModerationGuardrail` (calls the OpenAI moderation endpoint). Subclass `BaseGuardrail` and implement `check` and `async_check` for your own. Under AgentOS, `@hook(run_in_background=True)` from `agno.hooks` runs a non-guardrail hook as a background task.
 
+A custom guardrail raises `InputCheckError` from `check` and `async_check`. The `CheckTrigger` members are `OFF_TOPIC`, `INPUT_NOT_ALLOWED`, `OUTPUT_NOT_ALLOWED`, `VALIDATION_FAILED`, `PROMPT_INJECTION` and `PII_DETECTED`:
+
+```python
+from agno.agent import Agent
+from agno.exceptions import CheckTrigger, InputCheckError
+from agno.guardrails import BaseGuardrail
+
+
+class MaxLengthGuardrail(BaseGuardrail):
+    def __init__(self, max_chars: int = 2000):
+        self.max_chars = max_chars
+
+    def check(self, run_input) -> None:
+        if len(run_input.input_content_string()) > self.max_chars:
+            raise InputCheckError(
+                f"Input is longer than {self.max_chars} characters.",
+                check_trigger=CheckTrigger.INPUT_NOT_ALLOWED,
+            )
+
+    async def async_check(self, run_input) -> None:
+        self.check(run_input)
+
+
+agent = Agent(pre_hooks=[MaxLengthGuardrail(10)])
+run = agent.run("x" * 50)
+print(run.status, run.content)
+# RunStatus.error Input is longer than 10 characters.
+```
+
 ## Human-in-the-loop
 
 A tool can pause the run until a person (or your code) acts. The run returns with `status == RunStatus.paused` and a list of `RunRequirement` objects; you resolve them and call `continue_run()`. In the same process you can pass the paused output back (`agent.continue_run(run)`); with a `db`, `continue_run(run_id=..., requirements=..., session_id=...)` also works from another process or request, which is what a web app needs.
