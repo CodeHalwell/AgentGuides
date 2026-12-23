@@ -266,6 +266,32 @@ analyst = Agent(
 
 `SandboxCodeTool` has no default environment. It runs whatever the model writes, so you must choose the backend explicitly. `SandboxShellTool` takes its environment as an optional argument and also accepts `allowed=` / `blocked=` command lists and `readonly=True`. A command outside the allow-list is not run: the model receives a `Command not allowed` result instead. The tool names the model sees are `run_code(code, language)` and `run_shell_command(command)`.
 
+### Monty: in-process Python without a shell
+
+`MontyEnvironment` (`ag2.extensions.monty`, added in 1.4.3; needs `pydantic-monty>=1.7.0,<2`) runs model-written code in Monty's restricted Python subset. There is no shell and, by default, no filesystem. It is an interpreter rather than a command sandbox, so it only supports `python` and goes with `SandboxCodeTool` only, not `SandboxShellTool`. Give files to the model with `MontyMount(host_path=..., virtual_path=..., mode=...)`, where `mode` is `"overlay"` (the default; writes are discarded after each run), `"read-only"` or `"read-write"` (modifies host files). Defaults are a 128 MiB memory cap and 30 seconds per run; `limits=` overrides them and `InterpreterAdapter(env, timeout=5)` sets a per-call timeout. A result over 100,000 characters is replaced by an error. Await `env.aclose()`, or use the environment as an async context manager, to stop its worker pool.
+
+```python
+from ag2 import Agent
+from ag2.config import OpenAIConfig
+from ag2.extensions.monty import MontyEnvironment, MontyMount
+from ag2.tools import SandboxCodeTool
+from ag2.tools.sandbox import InterpreterAdapter
+
+env = MontyEnvironment(
+    mount=MontyMount(host_path="./data", virtual_path="/data", mode="read-only"),
+    limits={"max_memory": 64 * 1024**2},
+)
+
+analyst = Agent(
+    "analyst",
+    prompt="Answer by running Python. Files are under /data.",
+    config=OpenAIConfig(model="%%model=openai-small%%"),
+    tools=[SandboxCodeTool(InterpreterAdapter(env, timeout=5))],
+)
+```
+
+Run through the adapter, `print(Path('/data/data.csv').read_text().count(chr(10)))` followed by `6*7` returned `3\n42` (printed text, then the last expression), and reading `/etc/passwd` returned `PermissionError: Permission denied: '/etc/passwd'`. The subset of Python is smaller than CPython, so code that imports third-party packages will fail; use Docker or another sandbox for that. Host functions you pass as `external_modules` or `external_lookup` run outside AG2's tool middleware. This guide ran the tool with `TestConfig`, not a live model.
+
 ### Errors
 
 Every AG2 exception derives from `ag2.exceptions.AG2Error`, so one `except AG2Error` covers the framework while letting your own errors through. The ones you are most likely to handle:
@@ -719,7 +745,7 @@ Migrating from `TaskConfig`: define one worker `Agent` per job with the cheaper 
 
 By default each delegation starts on a fresh `MemoryStream`. Pass `stream=persistent_stream()` so the delegate remembers its earlier delegations within one conversation (token cost grows with them), a `Stream` instance to share one stream you can subscribe to, or a factory `(agent, context) -> Stream`.
 
-`background_agent_tool(agent, description=...)` is the fire-and-forget version. It returns a task id at once, runs the delegate in the background, and queues the result as a follow-up message to the parent, which does not finish its `ask` until the task has completed.
+`background_agent_tool(agent, description=...)` is the fire-and-forget version. It returns a task id at once, runs the delegate in the background, and queues the outcome for the parent model's next call. If the parent's turn has already ended, the next `ask` on the same stream picks the message up (this changed in 1.4.3; earlier releases held the parent's `ask` open until the task finished). If the delegate needs human input, the parent is told the task failed because input was unavailable.
 
 ```python
 import asyncio
