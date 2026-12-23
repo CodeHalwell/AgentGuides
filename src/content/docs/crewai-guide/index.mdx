@@ -133,6 +133,7 @@ These were found by tracing what agents and tasks actually receive, and each is 
   - `Agent.multimodal` deprecated → use `Task.input_files=...`.
   - `StateProxy` removed from flow state access (1.15.0).
   - `crewai create crew` defaults to the JSON-first layout (1.15 line) — add `--classic` for YAML.
+  - `instructor` moved into the `crewai[litellm]` extra (1.15.53), so it is no longer in a default install.
   - LiteLLM is no longer installed by default; non-native model prefixes need `crewai[litellm]`.
   - `from crewai.amp import ...` **is not a valid import**. AMP is accessed through the CLI (`crewai login`, `crewai deploy ...`) and `Agent(apps=[...])`.
   - Yanked from PyPI: 1.10.0, 1.12.0 and **1.14.0** (broken Anthropic dependency). Use 1.10.1+, 1.12.1+ and 1.14.1+.
