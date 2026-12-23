@@ -257,6 +257,8 @@ model = TransformersModel(
 )
 ```
 
+Hub download settings in `model_kwargs` (`revision`, `code_revision`, `token`, `cache_dir`, `local_files_only`, `force_download`, `proxies`) are applied to the tokenizer or processor as well as the model from 1.26.1, so a pinned `revision` covers both. `subfolder` is not passed on, because weights are often in a subfolder while the tokenizer sits at the root.
+
 For high-throughput local serving prefer `VLLMModel`; on Apple silicon, `MLXModel`.
 
 ### Custom Model Implementation
@@ -1117,6 +1119,7 @@ Historical changes that affect code you may find elsewhere:
 | 1.24.0 | Saved agents using `HfApiModel` load as `InferenceClientModel`; `FinalAnswerStep` available to `step_callbacks`; more robust execution timeout in the local executor |
 | 1.25.0 | Docs and code stress that `LocalPythonExecutor` is not a security boundary; `allow_pickle` defaults to `False`; `huggingface-hub` 1.x supported |
 | 1.26.0 | Exa engine in `WebSearchTool`; `WasmExecutor` removed |
+| 1.26.1 | `TransformersModel` passes Hub download settings from `model_kwargs` to the tokenizer/processor; `VLLMModel` reuses the engine's tokenizer; `Tool.from_space` works with `gradio_client` 2.0 |
 
 ---
 
@@ -1124,6 +1127,7 @@ Historical changes that affect code you may find elsewhere:
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-23 | 1.26.1 | Bumped from 1.26.0 after diffing the two releases (no breaking changes). Documented `TransformersModel` Hub settings and added version notes. |
 | 2026-12-09 | 1.26.0 | Added `agent.monitor` token totals and step durations (checked with a stub model). |
 | 2026-10-24 | 1.26.0 | Audited against the installed package. Corrected: the `InferenceClientModel` endpoint example (`base_url` alone raises), step callbacks given as a list (they run for `ActionStep` only), `GradioUI.launch()` (defaults to a public share link), Docker image rebuilds, and step counting from `RunResult.steps`. Added: memory and steps, planning, MCP details, local-executor limits, saving agents and tools, delegation behaviour and a `ToolCallingAgent` manager example. |
 | 2026-10-21 | 1.26.0 | Corrected where tools run under remote executors, the `LogLevel` values and the quantisation example; current, served model IDs; added the CLI, `from_mcp`, `visualize()`, `AgentImage`/`AgentAudio` and `PromptTemplates`. |
