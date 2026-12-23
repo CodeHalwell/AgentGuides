@@ -206,7 +206,7 @@
     },
     "smolagents": {
       "registry": "pypi",
-      "version": "1.26.0",
+      "version": "1.26.1",
       "guide": "smolagents-guide"
     },
     "agno": {
