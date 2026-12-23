@@ -184,9 +184,9 @@ for t in my_tools:
     t.reset_usage_count()
 ```
 
-Calling `tool.run(...)` yourself returns the same message as an ordinary string when the cap is hit.
+Calling `tool.run(...)` yourself over the cap returns a `ToolFailure` with `reason=ToolFailureReason.USAGE_LIMIT` (see [Reporting tool failures](#reporting-tool-failures)) rather than a plain string; its `message` is the text above. Checked against %%version=crewai%% with `max_usage_count=4`: four calls ran and the fifth and sixth returned the failure, with `current_usage_count` staying at 4.
 
-One quirk in %%version=crewai%%: on the text (ReAct) path, used by models that do not report native function calling, each call incremented the count twice, so `max_usage_count=4` allowed only two executions. The native path counted correctly. If you cap a tool and run a custom `BaseLLM`, test the cap.
+Before 1.15.52, the text (ReAct) path, used by models that do not report native function calling, counted each call twice, so `max_usage_count=4` allowed only two executions. Each ReAct call now counts once. If you cap a tool on an older release with a custom `BaseLLM`, test the cap.
 
 ## Reporting tool failures
 

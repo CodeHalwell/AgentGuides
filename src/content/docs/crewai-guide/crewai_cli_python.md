@@ -45,7 +45,7 @@ uv tool install crewai
 | `crewai run [--inputs JSON]` | Run the project — crew or flow, whichever `pyproject.toml` declares. `--inputs '{"topic": "AI"}'` passes a JSON object to a flow or a JSON crew; `--definition` and `-f` as below. |
 | `crewai install` | Sync dependencies (wraps uv). |
 | `crewai update` | Convert a Poetry project to uv: rewrites `pyproject.toml` and keeps the original as `pyproject-old.toml`. It does not upgrade CrewAI (see [Gotchas](#gotchas)). |
-| `crewai train -n 5 -f trained.pkl` | Kick off `main:train`: run the crew with human feedback on every task, then distil the feedback (see [Training mode](#training-mode)). |
+| `crewai train -n 5 -f trained.json` | Kick off `main:train`: run the crew with human feedback on every task, then distil the feedback (see [Training mode](#training-mode)). |
 | `crewai test -n 3 -m %%model=openai-small%%` | Kick off `main:test` (eval; OpenAI models only). |
 | `crewai eval [--no-open]` | Grade the last traced run through CrewAI AMP, running the crew first if there is none or the project changed since; `--models a,b` compares models on a deployment. `--no-open` prints the report link instead of opening a browser (SSH, CI). `crewai eval export ID` downloads an evaluation's full data into `./crewai-eval-ID/`. |
 | `crewai replay -t <task_id>` | Re-run starting from a specific task. |
@@ -58,6 +58,9 @@ uv tool install crewai
 | `crewai flow kickoff` | Run the flow (equivalent to `crewai run` in a flow project). |
 | `crewai flow plot` | Render the flow graph to an HTML file and open it in the browser. |
 | `crewai flow add-crew <name>` | Embed a crew in the flow. |
+| `crewai flow states <flow_uuid>` | List a flow's persisted states (record id, method, time), oldest first. Read-only; `--db`, `--limit`, `--offset`, `--json`. These are per-method `@persist` states, not checkpoints. |
+| `crewai flow state <flow_uuid> <record_id>` | Show one persisted state. Read-only; `--db`, `--json`. |
+| `crewai flow diff <flow_uuid> <before_id> <after_id>` | Compare two persisted states of one flow. Read-only; `--db`, `--json`. |
 | `crewai triggers list/run <app>/<trigger>` | Platform triggers. |
 | `crewai tool install/publish <handle>` | Tool Repository (platform). `tool create` is deprecated in favour of `crewai create tool`. |
 | `crewai skill list/search/install/publish` | Agent skills. `list` shows local skills; `search [QUERY]` lists your organisation's skills on AMP. `skill create` is deprecated in favour of `crewai create skill`. |
@@ -174,17 +177,19 @@ The generated `main.py` also has a `run_with_trigger()` function. `pyproject.tom
 ## Training mode
 
 ```bash
-crewai train -n 5 -f trained_agents_data.pkl
+crewai train -n 5 -f trained_agents_data.json
 ```
 
 Training is **human-in-the-loop**, not an automatic scorer. `Crew.train(n_iterations, filename, inputs)` (the second argument is required; the scaffolded `train()` reads `-n` and `-f` from the command line):
 
 1. Copies the crew and turns on `human_input=True` for every task and `allow_delegation=False` for every agent.
-2. Runs the copy `n` times with your `inputs`. After each task the console asks you for feedback on the output. The agent revises its answer, and the initial output, your feedback and the improved output are stored per agent in an intermediate `training_data.pkl`.
+2. Runs the copy `n` times with your `inputs`. After each task the console asks you for feedback on the output. The agent revises its answer, and the initial output, your feedback and the improved output are stored per agent in an intermediate `training_data.json`.
 3. When the iterations finish, an LLM evaluator (`TaskEvaluator.evaluate_training_data`) condenses each agent's feedback into a list of suggestions, a 0 to 10 quality score and a summary, and saves them under the agent's `role` in the file you named.
-4. If anything fails, both pickle files are cleared.
+4. If anything fails, both files are cleared.
 
-To use the result, point the crew at the file. At run time each agent appends `You MUST follow these instructions:` and its suggestions to its task prompt. The file is chosen in this order: `Crew(trained_agents_file="path.pkl")`, the `CREWAI_TRAINED_AGENTS_FILE` environment variable, then `trained_agents_data.pkl` in the working directory. `crewai run -f path.pkl`, `crewai test -f` and `crewai replay -f` set the environment variable for you. Suggestions are keyed by agent `role`, so renaming a role orphans its training data.
+Training files are JSON from 1.15.53; earlier releases wrote pickle (`.pkl`) files. Retrain, or convert old `.pkl` files, if you are upgrading, since a `.pkl` file is no longer what the default lookup finds.
+
+To use the result, point the crew at the file. At run time each agent appends `You MUST follow these instructions:` and its suggestions to its task prompt. The file is chosen in this order: `Crew(trained_agents_file="path.json")`, the `CREWAI_TRAINED_AGENTS_FILE` environment variable, then `trained_agents_data.json` in the working directory. `crewai run -f path.json`, `crewai test -f` and `crewai replay -f` set the environment variable for you. Suggestions are keyed by agent `role`, so renaming a role orphans its training data.
 
 ## Testing mode
 
