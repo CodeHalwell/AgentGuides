@@ -238,6 +238,8 @@ auth = client.beta.connectors.get_auth_url(
 print("send the user to", auth.auth_url)
 ```
 
+OAuth credentials can go stale when a connector starts requesting more scopes. Each entry in a connector's `connection_credentials` (from `connectors.get()`) carries `scopes_outdated: bool`, which is `True` when the credentials were obtained with fewer scopes than the connector now asks for. The fix is to run `get_auth_url()` again and send the user back through the flow. The field is present in SDK 3.14.0; we did not check which earlier release introduced it.
+
 Stored credentials take one of four forms: `headers` (a dict of header names to values), `query_params` (a dict of query-string parameters, for servers that expect an API key in the URL; added in SDK 3.8.0), `bearer_token` (a string) or `oauth` (client-credentials settings). `create_credentials()` accepts `consumer_scope="user"` or `"workspace"`; `update_credentials()` also accepts `"organization"`.
 
 ```python

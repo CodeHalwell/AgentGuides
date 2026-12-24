@@ -236,12 +236,12 @@
     },
     "mistralai": {
       "registry": "pypi",
-      "version": "3.12.0",
+      "version": "3.14.0",
       "guide": "mistral-agents-api-guide"
     },
     "@mistralai/mistralai": {
       "registry": "npm",
-      "version": "4.2.0",
+      "version": "4.3.0",
       "guide": "mistral-agents-api-guide"
     },
     "boto3": {
