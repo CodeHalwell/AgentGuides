@@ -856,7 +856,7 @@ For new workflow code, Microsoft Agent Framework's workflows are the supported s
 
 You can migrate incrementally by keeping SK functions and handing them to an Agent Framework agent as tools.
 
-**The built-in bridge does not work with released Agent Framework versions.** SK 1.38 added `KernelFunction.as_agent_framework_tool()`, but in 1.48.0 it still imports `AIFunction` from `agent_framework`. That class was renamed `FunctionTool` before Agent Framework 1.0, so with any GA release installed the call raises `ImportError: agent_framework is not installed`, even though it is. Until Semantic Kernel fixes the import, wrap functions yourself. This helper does what the bridge was meant to do; it was checked with `agent-framework-core` %%version=agent-framework%% installed alongside `semantic-kernel` %%version=semantic-kernel%% (the two co-install without conflicts):
+**The built-in bridge does not work with released Agent Framework versions.** SK 1.38 added `KernelFunction.as_agent_framework_tool()`, but in %%version=semantic-kernel%% it still imports `AIFunction` from `agent_framework`. That class was renamed `FunctionTool` before Agent Framework 1.0, so with any GA release installed the call raises `ImportError: agent_framework is not installed`, even though it is. Until Semantic Kernel fixes the import, wrap functions yourself. This helper does what the bridge was meant to do; it was checked with `agent-framework-core` %%version=agent-framework%% installed alongside `semantic-kernel` %%version=semantic-kernel%% (the two co-install without conflicts):
 
 ```bash
 pip install agent-framework-core agent-framework-openai
