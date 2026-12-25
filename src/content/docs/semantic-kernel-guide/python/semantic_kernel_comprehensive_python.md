@@ -856,7 +856,7 @@ For new workflow code, Microsoft Agent Framework's workflows are the supported s
 
 You can migrate incrementally by keeping SK functions and handing them to an Agent Framework agent as tools.
 
-**The built-in bridge does not work with released Agent Framework versions.** SK 1.38 added `KernelFunction.as_agent_framework_tool()`, but in 1.45.0 it still imports `AIFunction` from `agent_framework`. That class was renamed `FunctionTool` before Agent Framework 1.0, so with any GA release installed the call raises `ImportError: agent_framework is not installed`, even though it is. Until Semantic Kernel fixes the import, wrap functions yourself. This helper does what the bridge was meant to do; it was checked with `agent-framework-core` %%version=agent-framework%% installed alongside `semantic-kernel` %%version=semantic-kernel%% (the two co-install without conflicts):
+**The built-in bridge does not work with released Agent Framework versions.** SK 1.38 added `KernelFunction.as_agent_framework_tool()`, but in %%version=semantic-kernel%% it still imports `AIFunction` from `agent_framework`. That class was renamed `FunctionTool` before Agent Framework 1.0, so with any GA release installed the call raises `ImportError: agent_framework is not installed`, even though it is. Until Semantic Kernel fixes the import, wrap functions yourself. This helper does what the bridge was meant to do; it was checked with `agent-framework-core` %%version=agent-framework%% installed alongside `semantic-kernel` %%version=semantic-kernel%% (the two co-install without conflicts):
 
 ```bash
 pip install agent-framework-core agent-framework-openai
@@ -917,6 +917,7 @@ See Microsoft's [migration guide](https://learn.microsoft.com/agent-framework/mi
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-18 | 1.48.0 | Version bump. Imports in this guide re-checked against 1.48.0; `as_agent_framework_tool()` still imports `AIFunction`, so it remains broken. |
 | 2026-10-25 | 1.45.0 | Audit against an installed copy. Prompt-file folders need `config.json` (example added). `OpenAIResponsesAgent.create_client()` needs a model ID. `connectors.memory` re-export is broken in 1.45.0. `OrchestrationHandoffs.add()` drops descriptions for string targets. Added a concurrent orchestration example. |
 | 2026-10-21 | 1.45.0 | Agent Framework bridge: `as_agent_framework_tool()` documented as broken against GA Agent Framework, with a working wrapper. OpenAPI example fixed (`operations_to_exclude`, `server_url_override`) and run against the live API. Added input encoding (4.5), worked Responses and Azure AI agent examples (with the `azure-ai-projects<2` pin), and a note on memory providers. Fragments made self-contained. |
 | 2026-10-21 | 1.45.0 | Rewritten. The previous edition documented planners removed in 1.33.0, a pre-1.34 vector store API, and several modules that never existed (`semantic_kernel.interop.a2a`, `semantic_kernel.connectors.a2a`, `MCPClient`/`MCPServer`, `connectors.ai.azure_open_ai`). It also claimed `pip install --pre` was required, which is not the case. All examples now use APIs verified against an installed copy; added orchestrations, the Process framework and the Agent Framework migration path. |
