@@ -75,7 +75,7 @@ AgentCore separates *what your agent does* (your code, in any framework) from *w
 | **Browser** | Managed headless browser for web automation | `bedrock_agentcore.tools.browser_client.browser_session` | `bedrock-agentcore` (`start_browser_session`) |
 | **Observability** | OpenTelemetry traces, metrics and logs in CloudWatch | via OTEL / ADOT instrumentation | CloudWatch |
 
-AgentCore also includes Policy, Evaluations and Payments services. The SDK has clients for them (`bedrock_agentcore.policy`, `.evaluation`, `.payments`), and evaluations are covered in the [production guide](/amazon-bedrock-agents-guide/python/bedrock_agents_production_guide/#evaluations); Policy and Payments are outside the scope of this guide.
+AgentCore also includes Policy, Evaluations and Payments services. The SDK has clients for them (`bedrock_agentcore.policy`, `.evaluation`, `.payments`). Policy is covered [below](#policy-engines-for-gateway-tools), evaluations in the [production guide](/amazon-bedrock-agents-guide/python/bedrock_agents_production_guide/#evaluations); Payments is outside the scope of this guide.
 
 ---
 
@@ -923,6 +923,40 @@ results = client.retrieve(
 ```
 
 `retrieve`, `retrieve_and_generate`, `rerank` and `agentic_retrieve_stream` are among the forwarded retrieval calls. A method outside the allowlist raises `AttributeError`; use boto3 directly for those.
+
+### Policy engines for Gateway tools
+
+A policy engine holds [Cedar](https://www.cedarpolicy.com/) policies that AgentCore evaluates when an agent calls a tool through a Gateway. `PolicyEngineClient` wraps the control-plane operations (`create_policy_engine`, `create_policy`, `list_policies`, `start_policy_generation` and the rest of the policy calls) and, like `KnowledgeBaseClient`, accepts snake_case or camelCase arguments. Its own helpers are idempotent and wait for the resource to become `ACTIVE`: `create_or_get_policy_engine`, `create_or_get_policy`, `generate_and_create_policy` (natural language to Cedar in one step) and the `*_and_wait` variants. Waiting is tuned with `WaitConfig(max_wait=300, poll_interval=10)`.
+
+```python
+from bedrock_agentcore.policy import PolicyEngineClient
+
+client = PolicyEngineClient(region_name="us-east-1")
+
+engine = client.create_or_get_policy_engine(name="support_policies")
+
+policy = client.create_or_get_policy(
+    policy_engine_id=engine["policyEngineId"],
+    name="allow_all_while_testing",
+    definition={"cedar": {"statement": "permit(principal, action, resource);"}},
+    validation_mode="FAIL_ON_ANY_FINDINGS",
+)
+print(policy["status"])
+```
+
+`validation_mode` is `FAIL_ON_ANY_FINDINGS` or `IGNORE_ALL_FINDINGS`; the first rejects a policy that Cedar schema validation flags. To have the service draft the Cedar, pass the gateway ARN as `resource` and the request as `content`:
+
+```python
+generated = client.generate_and_create_policy(
+    policy_engine_id=engine["policyEngineId"],
+    generation_name="refund_limit_draft",
+    policy_name="refund_limit",
+    resource={"arn": "arn:aws:bedrock-agentcore:us-east-1:111122223333:gateway/support-gw-abc123"},
+    content={"rawText": "Only allow the refund tool when the amount is under 100"},
+)
+```
+
+Read the generated statement before relying on it. Attaching the engine happens on the gateway, not the engine: `create_gateway` (and `update_gateway`) take `policyEngineConfiguration={"arn": <engine ARN>, "mode": "LOG_ONLY"}`. `LOG_ONLY` records the decisions without blocking calls, and `ENFORCE` denies tool calls the policies do not permit. Start with `LOG_ONLY`, check the decisions against real traffic, then switch to `ENFORCE`.
 
 ### Workflows and Memory
 
