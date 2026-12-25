@@ -93,7 +93,7 @@ Each pass through steps 2–3 is an *event loop cycle*. There is no fixed iterat
 What the loop does around the edges:
 
 - **Tool errors** do not end the run. An exception in a tool becomes a tool result with `status: "error"`, and the model sees the message and can recover.
-- **Throttling** is retried with exponential backoff (`ModelRetryStrategy`, six attempts by default).
+- **Throttling and network failures** are retried with exponential backoff (`ModelRetryStrategy`, six attempts by default). A model reply that stops with `tool_use` but contains no tool call is also retried, without a delay.
 - **Context overflow** (`ContextWindowOverflowException` from the provider) makes the conversation manager trim the history and the call is retried.
 - **`max_tokens`** raises `MaxTokensReachedException`; the partial message stays in the history, so you can raise `max_tokens` or call the agent again.
 
@@ -916,6 +916,8 @@ Exceptions live in `strands.types.exceptions`:
 | Exception | Raised when |
 |-----------|-------------|
 | `ModelThrottledException` | The provider is still throttling after all retries |
+| `ModelNetworkException` | The connection to the provider kept failing after all retries (1.71.0 and later) |
+| `RetryableModelException` | Base class of the three above and of `EmptyToolUseException`; the default retry strategy retries every subclass |
 | `ContextWindowOverflowException` | The input does not fit and the conversation manager could not reduce it |
 | `MaxTokensReachedException` | The model hit `max_tokens` mid-response |
 | `StructuredOutputException` | No valid structured output was produced |
@@ -949,7 +951,7 @@ def answer(text: str) -> str:
         raise
 ```
 
-Strands already retries throttling, so do not wrap every call in a second retry loop; adjust `retry_strategy=ModelRetryStrategy(max_attempts=..., initial_delay=..., max_delay=...)` instead. Logging uses the `strands` logger: `logging.getLogger("strands").setLevel(logging.DEBUG)` shows requests and tool calls.
+Strands already retries throttling, so do not wrap every call in a second retry loop; adjust `retry_strategy=ModelRetryStrategy(max_attempts=..., initial_delay=..., max_delay=...)` instead ([retry strategies](/strands-agents-guide/python/strands_production_guide/#retries)). Logging uses the `strands` logger: `logging.getLogger("strands").setLevel(logging.DEBUG)` shows requests and tool calls.
 
 ## Real-time voice and text with BidiAgent
 

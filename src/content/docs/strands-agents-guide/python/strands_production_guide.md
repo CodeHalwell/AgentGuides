@@ -209,7 +209,7 @@ Bound every run at several levels:
 | Model output | `max_tokens` on the model (`MaxTokensReachedException` if hit) |
 | Model request | `boto_client_config=Config(read_timeout=..., connect_timeout=...)` on `BedrockModel`. Without it, Strands uses a 120-second read timeout; a config you pass replaces that, so set `read_timeout` in it |
 | Context size | The conversation manager, `context_window_limit`, and truncating large tool results |
-| Multi-agent | `Swarm(max_handoffs=..., max_iterations=..., execution_timeout=..., node_timeout=...)`, `GraphBuilder.set_max_node_executions()`, `set_execution_timeout()`, `set_node_timeout()` |
+| Multi-agent | `Swarm(max_handoffs=..., max_iterations=..., execution_timeout=..., node_timeout=...)`, `GraphBuilder.set_max_node_executions()`, `set_execution_timeout()`, `set_node_timeout()`, `set_max_concurrency()` |
 | Tools | Your own timeouts on HTTP clients and subprocesses; tools can poll `tool_context.cancel_signal` |
 
 ```python
@@ -235,7 +235,7 @@ result = agent("Summarise our refund policy", limits={"turns": 6, "total_tokens"
 There are two retry layers, and they multiply:
 
 1. **botocore** retries failed HTTP calls according to the client's retry mode (the AWS SDK default unless you pass `boto_client_config`).
-2. **Strands** retries throttling (`ModelThrottledException`) with `ModelRetryStrategy`: 6 attempts by default, starting at 4 seconds and doubling to a 240-second cap.
+2. **Strands** retries throttling (`ModelThrottledException`) and, from 1.71.0, dropped connections (`ModelNetworkException`) with `ModelRetryStrategy`: 6 attempts by default, starting at 4 seconds and doubling to a 240-second cap.
 
 The defaults suit batch work but can hold an interactive request for minutes. For a chat endpoint, shorten them:
 
@@ -248,6 +248,23 @@ agent = Agent(
     callback_handler=None,
 )
 ```
+
+Since 1.71.0 the backoff is pluggable. `ExponentialBackoff`, `LinearBackoff` and `ConstantBackoff` (all importable from `strands`) take a `jitter` of `"none"`, `"full"`, `"equal"` or `"decorrelated"`. Their own default is `"full"`, whereas the strategy's built-in schedule is jitter-free, so pass jitter explicitly if you want it. `backoff=` cannot be combined with `initial_delay` or `max_delay`; set the delays on the backoff.
+
+```python
+from strands import Agent, ExponentialBackoff, ModelRetryStrategy
+
+agent = Agent(
+    model="us.anthropic.%%model=anthropic%%",
+    retry_strategy=ModelRetryStrategy(
+        max_attempts=4,
+        backoff=ExponentialBackoff(base_delay=1, max_delay=20, jitter="equal"),
+    ),
+    callback_handler=None,
+)
+```
+
+To retry other errors, subclass `ModelRetryStrategy` and override `is_retryable(exception)`. Override `compute_retry_decision` for full control; it returns `RetryDecision(retry=True, wait=seconds)` or `RetryDecision(retry=False)` (`RetryDecision` and `BackoffContext` live in `strands.retry`) and, if you do not call `super()`, you must enforce your own attempt limit. A strategy instance holds per-call state, so use one per agent.
 
 A `cancel_signal=` set during a backoff wait ends the wait immediately (from 1.69.0; earlier releases slept out the delay first). `retry_strategy=None` disables Strands' retries entirely. Fall back to another model or Region with a `ModelRouter` ([routing](/strands-agents-guide/python/strands_comprehensive_guide/#routing-and-fallback)). Tool retries are explicit, through `AfterToolCallEvent.retry` in a hook. Do not wrap `agent(...)` in a generic retry loop: a retried call appends the prompt again, and tools with side effects run twice. Use `idempotency_token=` for duplicate requests from clients.
 
@@ -437,6 +454,7 @@ Every Python example in this guide was checked this way, with a patch applied to
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-25 | 1.71.0 | Documented pluggable backoff strategies, `ModelNetworkException` retries and `GraphBuilder.set_max_concurrency()`. |
 | 2026-12-04 | 1.69.0 | Noted that `cancel_signal` now interrupts a retry backoff wait. |
 | 2026-11-13 | 1.64.0 | Pointed the security checklist at the vended human-in-the-loop handler. |
 | 2026-10-24 | 1.62.0 | New page, expanding the deployment section of the former Bedrock Strands page: hosting options, per-session agents, AgentCore Runtime, Lambda and FastAPI examples, limits, the two retry layers, tracing, security and testing with a scripted model or a patched Bedrock client. |

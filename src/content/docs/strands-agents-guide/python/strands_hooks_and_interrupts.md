@@ -241,7 +241,7 @@ print("tool ran", attempts["n"], "times")
 
 Streamed events from a discarded attempt have already reached `stream_async` consumers; only the final attempt's result is added to the history.
 
-Model throttling is retried for you by the agent's `retry_strategy`, a `ModelRetryStrategy(max_attempts=6, initial_delay=4, max_delay=240)` by default (seconds, exponential backoff). Pass your own, or `retry_strategy=None` to turn retries off.
+Model throttling is retried for you by the agent's `retry_strategy`, a `ModelRetryStrategy(max_attempts=6, initial_delay=4, max_delay=240)` by default (seconds, exponential backoff). Pass your own, or `retry_strategy=None` to turn retries off. Backoff shapes and jitter are covered under [retries and backoff](/strands-agents-guide/python/strands_production_guide/#retries).
 
 ### Keep going after the answer
 
