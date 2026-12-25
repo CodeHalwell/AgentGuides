@@ -328,7 +328,7 @@ print(result.completed_nodes, "of", result.total_nodes, "nodes completed")
 
 ### Limits and failures
 
-Without `set_max_node_executions` or `set_execution_timeout`, `build()` warns that execution is unbounded; always set at least one when the graph has a cycle. `set_node_timeout()` bounds each node. Agents in a graph cannot have their own `session_manager`; use `set_session_manager()` on the builder.
+Without `set_max_node_executions` or `set_execution_timeout`, `build()` warns that execution is unbounded; always set at least one when the graph has a cycle. `set_node_timeout()` bounds each node, and `set_max_concurrency(n)` caps how many nodes of a parallel batch run at once (1.71.0 and later; `n` must be at least 1, the limit does not apply to nested graphs, and time spent waiting for a slot does not count towards the node timeout). Agents in a graph cannot have their own `session_manager`; use `set_session_manager()` on the builder.
 
 Graphs and swarms report failures in the result rather than raising for each node error:
 

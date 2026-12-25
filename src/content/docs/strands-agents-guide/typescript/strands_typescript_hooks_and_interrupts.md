@@ -324,7 +324,7 @@ if (id) {
 
 ## Retry strategies
 
-The default `retryStrategy` is a `DefaultModelRetryStrategy`: 6 attempts with exponential backoff from 4 seconds to 240 seconds, for `ModelThrottledError` only. Shorten it for interactive use:
+The default `retryStrategy` is a `DefaultModelRetryStrategy`: 6 attempts with exponential backoff from 4 seconds to 240 seconds, for every `RetryableModelError`: `ModelThrottledError`, `ModelNetworkError` and `EmptyToolUseError` (a reply that stops with `tool_use` but has no tool call, retried at once). Subclass `RetryableModelError` to make your own error retryable; set `readonly shouldBackoff = false` on it to retry without waiting. Shorten it for interactive use:
 
 ```typescript
 import { Agent, DefaultModelRetryStrategy, ExponentialBackoff } from '@strands-agents/sdk'
@@ -381,5 +381,6 @@ console.log(`${timings.length} model call(s)`)
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-25 | 1.30.0 | Retry strategy now covers `ModelNetworkError` and `EmptyToolUseError` through `RetryableModelError`. |
 | 2026-10-24 | %%version=@strands-agents/sdk%% | Audit against the installed packages. Added examples for `ContextInjector`, `GoalLoop` and `ContextOffloader`. |
 | 2026-10-24 | 1.22.0 | New page, from the hooks section of the TypeScript Strands page in the Amazon Bedrock guide. Adds the event table with writable fields, tool retries, plugins with tools, intervention handlers, interrupts from tools and hooks, retry strategy defaults and middleware. |
