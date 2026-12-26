@@ -13,7 +13,7 @@ import { Card, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
 <CardGrid>
   <Card title="Install (Microsoft AutoGen)" icon="rocket">
     ```bash
-    pip install "autogen-agentchat" "autogen-ext[openai]"
+    pip install "autogen-agentchat==%%version=autogen-agentchat%%" "autogen-ext[openai]==%%version=autogen-ext%%"
     ```
   </Card>
   <Card title="Version" icon="information">
@@ -38,6 +38,8 @@ import { Card, CardGrid, LinkCard, Aside } from '@astrojs/starlight/components';
 
 ### Minimal example
 
+Set `OPENAI_API_KEY` before running this text-only example. AutoGen’s built-in model registry predates %%model=openai-terra%%, so pass its capabilities explicitly. For an example with tools, see [Your first agent](/autogen-guide/python/autogen_agentchat_guide/#your-first-agent).
+
 ```python
 import asyncio
 
@@ -46,11 +48,22 @@ from autogen_ext.models.openai import OpenAIChatCompletionClient
 
 
 async def main() -> None:
-    model_client = OpenAIChatCompletionClient(model="gpt-5-mini")  # 0.7.5 only knows models released before it
-    agent = AssistantAgent("assistant", model_client=model_client)
-    result = await agent.run(task="What is 2 + 2?")
-    print(result.messages[-1].content)
-    await model_client.close()
+    model_client = OpenAIChatCompletionClient(
+        model="%%model=openai-terra%%",
+        model_info={
+            "family": "unknown",
+            "vision": True,
+            "function_calling": False,
+            "json_output": False,
+            "structured_output": False,
+        },
+    )
+    try:
+        agent = AssistantAgent("assistant", model_client=model_client)
+        result = await agent.run(task="What is 2 + 2?")
+        print(result.messages[-1].content)
+    finally:
+        await model_client.close()
 
 
 asyncio.run(main())
@@ -66,6 +79,7 @@ Because AutoGen is archived, plan a move to [Microsoft Agent Framework](/microso
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-11-30 | autogen-agentchat 0.7.5 | Replace the retiring GPT-5 mini with GPT-6.1 Terra in the text quickstart. |
 | 2026-10-25 | autogen-agentchat 0.7.5 | Every Python example re-run against 0.7.5 with scripted replies; new replay-testing and publish/subscribe examples on the reference page. |
 | 2026-10-21 | autogen-agentchat 0.7.5 | AG2 Classic pages (comprehensive guide, recipes, production, diagrams, migration) moved to `/ag2-guide/classic/`; this section now covers Microsoft AutoGen only. |
 | 2026-10-21 | autogen-agentchat 0.7.5 | Section split into Microsoft AutoGen pages (new AgentChat & Core reference; advanced and observability pages rewritten) and labelled AG2 Classic pages. Corrected the claim that Microsoft AutoGen was rebranded as AG2, and the non-existent "autogen-agentchat 0.11.5" version. Archived status added. |
