@@ -69,11 +69,67 @@ StateGraph(
 
 - `state_schema` — a `TypedDict`, dataclass, or Pydantic `BaseModel`. Each field defines a **channel**; annotating with `Annotated[T, reducer]` turns it into a reducing channel.
 - `context_schema` — run-scoped read-only context (e.g. `user_id`, `db_conn`). Injected via `Runtime[ContextT]` (see below).
-- `input_schema` / `output_schema` — optional narrower schemas that differ from the main state.
+- `input_schema` / `output_schema` — optional narrower schemas for what the graph accepts and returns. See [Input and output schemas](#input-and-output-schemas).
 
 Deprecated kwargs that still work but warn:
 - `config_schema` → use `context_schema` (deprecated since v0.6).
 - `input`, `output` → use `input_schema`, `output_schema` (deprecated since v0.5).
+
+## Input and output schemas
+
+By default a graph accepts and returns the full state. Pass `input_schema` and `output_schema` to narrow what callers send in and get back, while nodes still share the complete `state_schema`. Keys that appear only in the main schema act as private working state.
+
+```python
+from typing_extensions import TypedDict
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import END, START, StateGraph
+
+
+class In(TypedDict):
+    question: str
+
+
+class Out(TypedDict):
+    answer: str
+
+
+class State(In, Out):
+    scratch: list[str]
+
+
+def think(state: In) -> dict:
+    return {"scratch": ["looked it up"]}
+
+
+def reply(state: State) -> dict:
+    return {"answer": f"{state['question']}? {state['scratch'][0]}"}
+
+
+graph = (
+    StateGraph(State, input_schema=In, output_schema=Out)
+    .add_node(think)
+    .add_node(reply)
+    .add_edge(START, "think")
+    .add_edge("think", "reply")
+    .add_edge("reply", END)
+    .compile(checkpointer=InMemorySaver())
+)
+
+config = {"configurable": {"thread_id": "t1"}}
+print(graph.invoke({"question": "why"}, config))   # {'answer': 'why? looked it up'}
+print(graph.get_state(config).values)              # includes question, answer and scratch
+print(list(graph.get_input_jsonschema()["properties"]))    # ['question']
+print(list(graph.get_output_jsonschema()["properties"]))   # ['answer']
+```
+
+`invoke` returns only the output schema's keys, but the checkpoint stores every channel, so `get_state` still shows the private ones. A type hint on a node's parameter (`think(state: In)`) is only a hint; to restrict what a node receives, use `add_node(..., input_schema=...)`.
+
+A compiled graph also has `with_config(...)`, which returns a copy with merged defaults, such as a fixed `thread_id` or `recursion_limit`:
+
+```python
+alice = graph.with_config({"configurable": {"thread_id": "alice"}})
+alice.invoke({"question": "x"})   # stored under thread "alice"
+```
 
 ## Reducers and `add_messages`
 
