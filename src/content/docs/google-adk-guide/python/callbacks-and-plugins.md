@@ -650,6 +650,31 @@ app = App(name="tracked", root_agent=agent, plugins=[plugin])
 
 Requires the `bigquery-analytics` extra (`pip install "google-adk[bigquery-analytics]"`, which pulls in `pyarrow` and the BigQuery Storage Write client) and the `roles/bigquery.dataEditor` IAM role on the target table.
 
+### `ToolCallIntegrityPlugin`
+
+Guards against a tampered session store. When the model asks for a tool, the plugin stamps the function call with an HMAC-SHA256 of its name, arguments and ID and stores the stamp in `event.custom_metadata`. Before every run it recomputes the stamp for each call in the session history, and before each tool executes it checks that the call still matches. Someone who can edit stored events (a shared database, a session that a client can round-trip) can then no longer rewrite a past tool call and have the agent execute it.
+
+```python
+import os
+from google.adk.plugins import ToolCallIntegrityPlugin
+from google.adk.runners import InMemoryRunner
+
+runner = InMemoryRunner(
+    agent=agent,
+    app_name="signed",
+    plugins=[ToolCallIntegrityPlugin(secret_key=os.environ["ADK_FC_HMAC_KEY"].encode())],
+)
+```
+
+- `secret_key` is non-empty `bytes`, or a list of them for rotation: the first key stamps new calls and every key is accepted when verifying. Keep it out of the session store.
+- A failed check raises `ToolCallIntegrityError`, which `PluginManager` re-raises as `RuntimeError` with the original error as `__cause__`. Verified with a stub model: editing a stored call's arguments makes the next `run_async` fail with `ping call '...' does not match its integrity stamp.`
+- Calls stored before you installed the plugin have no stamp and are rejected. Pass `allow_unstamped_calls=True` to log them instead while you migrate; this reports a removed stamp but does not prevent it. A wrong stamp is always rejected.
+- Register it first in `plugins=[...]`, because a plugin that returns an event from `on_event_callback` stops the chain, and later plugins must not rewrite function calls or replace `custom_metadata`.
+- To copy history into another session, pass each event through `ToolCallIntegrityPlugin.prepare_restored_event(event)`. The copy keeps the history but its calls are never executed.
+- Tools that run as workflow nodes are not checked, because their arguments come from the workflow graph rather than from a stored function call.
+
+The plugin is exported from `google.adk.plugins` but lives in a private module (`_tool_call_integrity_plugin`), so treat its API as subject to change.
+
 ### `AutoTracingPlugin`
 
 Wraps the Python functions your agent uses in OpenTelemetry spans, so a trace shows your own tool and helper code as well as ADK's spans. Before each run it walks the objects reachable from the agent (tools, callbacks and so on) and instruments the public functions and methods in the packages they come from. It does nothing unless a tracer provider that records spans is configured.
