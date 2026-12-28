@@ -579,6 +579,51 @@ def get_product(product_id: int) -> Product:
 agent = Agent('openai:%%model=openai%%', toolsets=[IncludeReturnSchemasToolset(tools)])
 ```
 
+### Capability equivalents: `PrefixTools`, `SetToolMetadata`, `IncludeToolReturnSchemas`
+
+When the tools come from a capability, or you want the change expressed in `capabilities=[...]` rather than by wrapping toolsets, `pydantic_ai.capabilities` has matching classes:
+
+| Capability | Does what the toolset wrapper does | Selecting tools |
+|---|---|---|
+| `PrefixTools(wrapped=..., prefix='ns')` | Like `PrefixedToolset`, applied to the tools of one wrapped capability only. | Whole capability |
+| `SetToolMetadata(tools=..., **metadata)` | Like `SetMetadataToolset`: merges the keyword arguments into each matching tool's `metadata`. | `tools=` |
+| `IncludeToolReturnSchemas(tools=...)` | Like `IncludeReturnSchemasToolset`. A tool that sets `include_return_schema` itself keeps its own choice. | `tools=` |
+
+`tools=` accepts `'all'` (the default), a list of tool names, a dict of metadata to match, or a sync or async `(ctx, tool_def) -> bool` predicate. Note the prefix is joined with an underscore: `prefix='wx'` turns `get_weather` into `wx_get_weather`, so name the prefixed tool in the selectors of the other capabilities.
+
+```python
+from pydantic import BaseModel
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import (
+    IncludeToolReturnSchemas, PrefixTools, SetToolMetadata, Toolset,
+)
+from pydantic_ai.toolsets import FunctionToolset
+
+
+class Weather(BaseModel):
+    temp_c: float
+
+
+def get_weather(city: str) -> Weather:
+    """Current weather."""
+    return Weather(temp_c=1.0)
+
+
+weather = FunctionToolset()
+weather.add_function(get_weather)
+
+agent = Agent(
+    'openai:%%model=openai%%',
+    capabilities=[
+        PrefixTools(wrapped=Toolset(weather), prefix='wx'),
+        IncludeToolReturnSchemas(tools=['wx_get_weather']),
+        SetToolMetadata(tools=['wx_get_weather'], team='climate'),
+    ],
+)
+```
+
+Checked with a `FunctionModel` that records `AgentInfo.function_tools`: the tool was named `wx_get_weather`, its metadata was `{'team': 'climate'}`, `include_return_schema` was `True`, and the JSON schema of `Weather` was appended to its description. Models that accept a structured return schema (Gemini) receive it as a field; for the rest it is injected into the description as JSON text.
+
 ## Deferred tools: approval and external execution
 
 A deferred tool call ends the run with a `DeferredToolRequests` output instead of a tool result. Add `DeferredToolRequests` to `output_type`, then resume with `message_history=` and `deferred_tool_results=`. Approval-type calls are in `.approvals`, external ones in `.calls`.

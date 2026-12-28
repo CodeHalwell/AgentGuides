@@ -301,6 +301,24 @@ async def main():
 asyncio.run(main())
 ```
 
+## Bounding the threads that run sync tools
+
+Sync tool functions and other sync callbacks run in worker threads, by default through `anyio.to_thread.run_sync`, which creates short-lived threads. Under sustained load in a long-running server, that can mean a lot of threads. The `UseThreadExecutor` capability sends them to an executor you control instead, for the duration of each run:
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import UseThreadExecutor
+
+executor = ThreadPoolExecutor(max_workers=16, thread_name_prefix='agent-worker')
+agent = Agent('openai:%%model=openai%%', capabilities=[UseThreadExecutor(executor)])
+```
+
+To apply one executor to every agent in a block of code, use the `Agent.using_thread_executor(executor)` context manager instead. The executor bounds threads, not concurrency: when all workers are busy, further sync calls wait for one. Pair it with `max_tool_concurrency` if you want the limit visible at the agent level. Shut the executor down yourself when the application stops. The older name `ThreadExecutor` is a deprecated alias.
+
+Checked with a sync `@agent.tool_plain` that recorded `threading.current_thread().name`: it ran on `agent-worker_0` with the capability, and on the context-manager route as well.
+
 ## How OTel spans are created
 
 When a task must **wait** (no free slots), `ConcurrencyLimiter.acquire()` creates an OpenTelemetry span automatically:
@@ -328,6 +346,7 @@ limiter = ConcurrencyLimiter(max_running=5, name='openai-gpt4o-pool')
 | `normalize_to_limiter` | `pydantic_ai.concurrency` | Normalise any `AnyConcurrencyLimit` → limiter instance or `None` |
 | `get_concurrency_context` | `pydantic_ai.concurrency` | Async context manager wrapping acquire/release |
 | `ConcurrencyLimitExceeded` | `pydantic_ai.exceptions` | Raised when queue depth exceeds `max_queued` |
+| `UseThreadExecutor` | `pydantic_ai.capabilities` | Run sync tools on your own `Executor` |
 | `limit_model_concurrency`, `ConcurrencyLimitedModel` | `pydantic_ai.models.concurrency` (also `pydantic_ai`) | Wrap a model so its requests share a limiter |
 | `Agent(max_concurrency=...)` | `pydantic_ai.agent` | Limit concurrent runs of one agent |
 | `Agent(max_tool_concurrency=...)` | `pydantic_ai.agent` | Limit concurrent tool calls within a run |

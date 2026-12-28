@@ -231,6 +231,8 @@ except FallbackExceptionGroup as group:   # every model failed
 
 Inside an agent, from 2.64.0 the [`ModelFallback` capability](/pydanticai-guide/pydantic_ai_model_providers/#modelfallback--fallback-inside-an-agent) is preferred over wrapping a model, and adds `sticky=True`. For streamed requests, set `model_settings={'first_event_timeout': 10}` so a provider that accepts the connection but never produces output fails over quickly.
 
+To retry the *same* model on rate limits, overloads and dropped connections before falling back, add the [`RetryOnModelErrors` capability](/pydanticai-guide/pydantic_ai_model_providers/#retryonmodelerrors--try-the-same-model-again). It honours the provider's `retry_after`, stops at the run's deadline, and gives each model in a `ModelFallback` chain its own attempts.
+
 `fallback_on=` also accepts a function that inspects the `ModelResponse` and rejects weak or truncated replies. The [model providers page](/pydanticai-guide/pydantic_ai_model_providers/#fallbackmodel--wrap-primaries-with-backups) covers handlers in detail. Model settings are passed to whichever model handles the request, so keep them to keys every provider accepts.
 
 ## Concurrency limits
