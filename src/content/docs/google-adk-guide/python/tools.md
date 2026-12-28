@@ -609,6 +609,57 @@ Constructor args (`agent_tool.py`):
 | `include_plugins` | `True` | Inherits parent runner's plugins |
 | `propagate_grounding_metadata` | `False` | Forwards grounding citations up |
 
+## `ModelConsultTool` — advisor model mid-task
+
+`ModelConsultTool` lets a fast, cheap executor agent ask a stronger model for a plan or course correction while it works. The advisor reads the executor's whole session (instruction, reasoning, tool calls and results) and returns text guidance; the executor keeps doing the work, so most generated tokens stay at executor prices. It lives in `google.adk.tools.model_consult`, is not exported from `google.adk.tools`, and is new enough that its API may change.
+
+```python
+from google.adk.agents import LlmAgent
+from google.adk.tools.model_consult import ForceEscalationPlugin, ModelConsultTool
+
+agent = LlmAgent(
+    name="triage",
+    model="%%model=gemini%%",                     # executor
+    instruction="Diagnose the incident. Consult the advisor before changing anything.",
+    tools=[
+        ModelConsultTool(
+            model="%%model=gemini-flagship%%",    # advisor: a name or a BaseLlm
+            max_uses=2,                           # per turn
+            session_max_uses=5,                   # per session
+            timeout_seconds=60,
+        )
+    ],
+)
+```
+
+- The executor calls the tool as `model_consult(question=...)`; `question` is required. The result is a dict with `status` (`ok`, `invalid_request`, or an error or limit status), `guidance`, `consults` (a budget summary) and token `usage`. Once a budget is spent, or the advisor times out or fails, the tool tells the executor to carry on unaided rather than failing the turn.
+- The default advisor is `gemini-3.1-pro-preview` and `thinking_level` defaults to `'high'`. Advisor output is the main cost, so `max_output_tokens` is the cheapest lever, but the source cautions against going below about 4096 with high thinking.
+- `ModelConsultContextConfig` (passed as `context_config`) controls what the advisor sees: `include_session`, `max_events`, `max_chars` (default 200,000), `max_part_chars`, `include_media` and `include_thoughts`. `include_agent_instruction` and `include_tool_inventory` (both on by default) tell the advisor the executor's constraints and tools.
+- By default the tool appends an escalation policy to the executor's system instruction; pass `executor_instruction=""` to switch that off.
+
+To make escalation deterministic instead of relying on the executor's judgement, add `ForceEscalationPlugin`:
+
+```python
+from google.adk.runners import InMemoryRunner
+
+runner = InMemoryRunner(
+    agent=agent,
+    app_name="triage",
+    plugins=[
+        ForceEscalationPlugin(
+            force_first_consult=True,                  # first model turn must consult
+            force_on_repeat=3,                         # same call + args three times
+            max_forced=2,                              # cap forced consults per invocation
+            require_consult_before={"restart_service"},  # refuse these tools until a consult has happened
+        )
+    ],
+)
+```
+
+`ModelConsultObservabilityPlugin` (with `ModelConsultReport` and `ModelConsultStats`) reports consult counts, latency and per-model token usage for each invocation.
+
+Verified against %%version=google-adk%% with stub executor and advisor models: a forced first consult returned `status: 'ok'` with the advisor's text, and the executor then used it in its final reply.
+
 ## Built-in Gemini tools
 
 These run **server-side inside Gemini** and cannot be combined freely. When mixed with custom tools, ADK wraps them automatically to stay within Gemini's single-built-in constraint (see `llm_agent.py`):
