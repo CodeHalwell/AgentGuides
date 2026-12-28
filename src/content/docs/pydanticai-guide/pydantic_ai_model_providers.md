@@ -240,6 +240,67 @@ agent = Agent(
 
 Checked with two `FunctionModel`s, the first raising `ModelOverloadedError`: the run returns the second model's answer. With `passes=3` and both models failing with `ModelUnavailableError` until their third call, the run succeeds on the third pass; with `passes=2` it raises `FallbackExceptionGroup`.
 
+## `RetryOnModelErrors` — try the same model again
+
+`ModelFallback` moves to a different model. `RetryOnModelErrors` stays on the same one and tries again after a wait, for errors that waiting may fix. By default it retries `ModelRateLimitError`, `ModelUnavailableError` (including an overloaded model), `ModelServerError`, `ModelConnectionError` (including transport timeouts and HTTP 408) and `ModelEmptyResponseError`; that tuple is exported as `TRANSIENT_MODEL_ERRORS`. A refusal (`finish_reason='content_filter'`) is not retried by default, since the same model usually refuses again.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import RetryOnModelErrors
+
+agent = Agent(
+    'openai:%%model=openai%%',
+    capabilities=[RetryOnModelErrors(max_attempts=4, initial_delay=1.0, max_delay=30.0)],
+)
+```
+
+- `max_attempts` counts the first attempt (default 3). The wait before a retry is the error's `retry_after` when the provider sent one, otherwise an exponentially growing, jittered delay that starts at `initial_delay` and is capped at `max_delay`.
+- A request is not retried when the wait would exceed `max_delay`, when it would end after the run's deadline, or when the provider sent `x-should-retry: false`. The error is then raised unchanged, which is what lets a `ModelFallback` move on at once.
+- `retry_on` takes the same forms as `fallback_on`: exception types, exception handlers, response handlers, or a list mixing them.
+- Combined with `ModelFallback`, each model in the chain gets its own `max_attempts`, whichever order the two are listed in: it retries on one model, then falls back once those attempts are spent.
+- Retries happen inside one request step. The model never sees a retry prompt, and the answering `ModelResponse` records the earlier attempts in `failed_attempts` (each retried one has `kind='retry'`). A streamed request is retried only if it fails before any output has reached you.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import ModelFallback, RetryOnModelErrors
+
+agent = Agent(
+    'openai:%%model=openai%%',
+    capabilities=[
+        RetryOnModelErrors(max_attempts=2),               # two tries per model
+        ModelFallback('anthropic:%%model=anthropic%%'),   # then the next model
+    ],
+)
+```
+
+Checked with a `FunctionModel` that raised `ModelHTTPError.for_category(ModelRateLimitError, status_code=429, ...)` twice before answering: with `max_attempts=4` the run returned the answer after three calls and `failed_attempts` held two `'retry'` entries. With `max_attempts=2` plus a `ModelFallback` to a second `FunctionModel`, a model that always failed gave way to the second model's answer.
+
+## `ModelInstructions` — instructions that depend on the model
+
+Different models sometimes need different prompting. `ModelInstructions` adds an instruction block chosen by the model handling each request. Pass a mapping from glob patterns to text (the first matching pattern wins; a model that matches none gets no block) or a function of `RunContext` that returns text or `None`.
+
+```python
+from pydantic_ai import Agent
+from pydantic_ai.capabilities import ModelInstructions
+
+agent = Agent(
+    'openai:%%model=openai%%',
+    instructions='Answer in British English.',
+    capabilities=[
+        ModelInstructions({
+            'gpt-*': 'Keep answers short.',
+            'claude-*': 'Use XML tags to separate sections.',
+        })
+    ],
+)
+```
+
+- A pattern without a `:` is matched against the model name (and, for names like OpenRouter's `openai/gpt-…`, the part after the last `/`). A pattern with a `:` is matched against `<provider>:<model name>`, for example `'azure:gpt-*'`. `'*'` matches everything.
+- The block is resolved again for each model that `ModelFallback` tries. A plain `FallbackModel` picks its model inside the model call, so `ModelInstructions` cannot tell which one it is: it sends nothing and emits a `UserWarning`. Use `ModelFallback` when you want per-model instructions.
+- When a conversation moves to another model, a changed block is appended to the instructions rather than rewritten, so the history shows that it changed. Give each instance its own `id=` if an agent has several; two instances with the same id and different content raise `UserError`.
+
+Checked with a `FunctionModel(model_name='gpt-6-mini')` that records `AgentInfo.instructions`: the base instructions were followed by the `gpt-*` block only.
+
 ## `FallbackModel` — wrap primaries with backups
 
 `pydantic_ai.models.fallback.FallbackModel` (`models/fallback.py`) accepts a default + one or more fallbacks. When a request fails (or a response predicate fires), it retries the next model in the list until one succeeds or all are exhausted.
