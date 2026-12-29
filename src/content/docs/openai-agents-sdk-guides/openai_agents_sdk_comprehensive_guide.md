@@ -262,7 +262,7 @@ asyncio.run(main())
 - `session`: Optional session for conversation memory
 - `context`: Optional context object passed to agents and tools
 - `max_turns`: Maximum agent loop iterations (default: 10; `None` disables the limit)
-- `run_config`: `RunConfig` for run-wide settings — model override, model settings, tracing, guardrails, handoff history
+- `run_config`: `RunConfig` for run-wide settings — model override, model settings, tracing, guardrails, handoff history, [tool error handling](#tool-errors-and-tool-execution-settings)
 - `hooks`: `RunHooks` lifecycle callbacks
 - `error_handlers`: Run error handlers, e.g. `{"max_turns": ..., "model_refusal": ...}`
 - `previous_response_id` / `conversation_id`: Server-side conversation state for the Responses API
@@ -3283,6 +3283,57 @@ result = Runner.run_sync(agent, "Find x", max_turns=2, error_handlers={"max_turn
 print(result.final_output)  # Gave up after 2 lookups.
 ```
 
+### Tool Errors and Tool Execution Settings
+
+`RunConfig` has several settings that decide what happens when a tool call goes wrong, and how local tool calls run:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `tool_error_formatter` | `None` | Callback that writes the error message the model sees for `"approval_rejected"`, `"tool_not_found"` and `"tool_exception"`. Return `None` to keep the SDK message. |
+| `tool_not_found_behavior` | `"raise_error"` | `"return_error_to_model"` sends a model-visible error for an unknown tool name and lets the run continue, instead of raising `ModelBehaviorError`. |
+| `tool_execution` | `None` | `ToolExecutionConfig(max_function_tool_concurrency=N)` caps how many local function tools run at once (by default all calls in a turn start together). `pre_approval_tool_input_guardrails=True` runs tool input guardrails before an approval interruption is raised. |
+| `tool_name_collision_policy` | `"warn"` | `"error"` raises `UserError` before the model is called when a function tool and a handoff share a name. |
+| `session_settings` | `None` | `SessionSettings(limit=N)` overrides how many stored items a session loads for this run. |
+
+```python
+from agents import Agent, Runner, RunConfig, function_tool
+from agents.run_config import ToolErrorFormatterArgs, ToolExecutionConfig
+from agents.testing import ScriptedModel, assistant_message, function_call
+
+
+@function_tool
+def lookup(q: str) -> str:
+    """Look something up."""
+    raise RuntimeError("db password is hunter2")
+
+
+def format_tool_error(args: ToolErrorFormatterArgs) -> str | None:
+    if args.kind == "tool_exception":
+        # args.error holds the original exception; don't pass its text to the model.
+        return f"{args.tool_name} failed. Try different input or tell the user."
+    return None  # keep the SDK default for the other kinds
+
+
+model = ScriptedModel([
+    [function_call("lookup", {"q": "x"}, call_id="c1")],
+    [function_call("no_such_tool", {}, call_id="c2")],
+    [assistant_message("done")],
+])
+agent = Agent(name="A", tools=[lookup], model=model)
+result = Runner.run_sync(
+    agent, "go",
+    run_config=RunConfig(
+        tool_error_formatter=format_tool_error,
+        tool_not_found_behavior="return_error_to_model",
+        tool_execution=ToolExecutionConfig(max_function_tool_concurrency=4),
+        tool_name_collision_policy="error",
+    ),
+)
+print(result.final_output)  # done
+```
+
+By default the model would have received the raw exception text, which can leak secrets, so the formatter is a useful place to redact. It applies only to function tools using the implicit default failure handler: a per-tool `failure_error_function` (including `None`) takes precedence, and tools made with `Agent.as_tool()` and local MCP tools keep their own policies. A run-wide `SessionSettings` is passed the same way, as `RunConfig(session_settings=SessionSettings(limit=20))`.
+
 ### Testing Agent Applications
 
 `agents.testing.ScriptedModel` (since 0.21) is a deterministic stand-in for a model. Script the tool calls and messages it should return; tests then run offline and can assert on the tools that ran and on what was sent to the model:
@@ -3460,7 +3511,7 @@ To switch transport globally instead, call `set_default_openai_responses_transpo
 | %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.26.1 (no migration needed). Added non-object output wrapping, MCP `tool_filter` and `tool_meta_resolver`, and the `TraceProvider.is_disabled()` note. |
 | %%version=openai-agents%% | %%versions-checked%% | Added custom `tool_use_behavior` functions, tool search and namespaces, and `ToolOutputTrimmer`. |
 | %%version=openai-agents%% | 2026-10-24 | Audit: wrapped the run-result snippet in an async function; removed an incorrect claim that the cheap-model example used the SDK default model; noted the sandbox example's `data/` prerequisite. |
-| %%version=openai-agents%% | %%versions-checked%% | Fixed hosted-tool examples (`tool_config` is required for code interpreter and image generation), non-strict output types (`AgentOutputSchema`), the MCP Git server and GitHub MCP URL, and a session example that indexed a coroutine. Replaced the abstract custom-MCP-server class with a real MCP server, the placeholder voice and CLI examples with `RealtimeAgent` and `VoicePipeline`, and the hand-rolled retry and live-API tests with `ModelSettings.retry` and `ScriptedModel`. Added handoff input filters, hosted MCP, programmatic tool calling and Chat Completions. Moved the release table to the overview. Earlier in the same revision: re-verified against the current release (first written for 0.6.x, last revised for 0.17.4). Replaced APIs that never existed or were removed (`InMemorySession`, `ComputerControlTool`, `get_trace_context`, `result.output_reasoning`/`.messages`/`.agent`/`.usage`, `temperature`/`max_tokens` on `Agent`, `response_format` on `ModelSettings`, `agents.transports`); rewrote the Sandbox Agents and WebSocket sections against the real API; replaced the breaking-changes table with the upstream changelog (0.4–0.22); updated model names and install extras. |
+| %%version=openai-agents%% | %%versions-checked%% | Bumped to 0.30.0 (no breaking changes in the upstream log). Added `RunConfig` tool error and execution settings. Earlier: fixed hosted-tool examples (`tool_config` is required for code interpreter and image generation), non-strict output types (`AgentOutputSchema`), the MCP Git server and GitHub MCP URL, and a session example that indexed a coroutine. Replaced the abstract custom-MCP-server class with a real MCP server, the placeholder voice and CLI examples with `RealtimeAgent` and `VoicePipeline`, and the hand-rolled retry and live-API tests with `ModelSettings.retry` and `ScriptedModel`. Added handoff input filters, hosted MCP, programmatic tool calling and Chat Completions. Moved the release table to the overview. Earlier in the same revision: re-verified against the current release (first written for 0.6.x, last revised for 0.17.4). Replaced APIs that never existed or were removed (`InMemorySession`, `ComputerControlTool`, `get_trace_context`, `result.output_reasoning`/`.messages`/`.agent`/`.usage`, `temperature`/`max_tokens` on `Agent`, `response_format` on `ModelSettings`, `agents.transports`); rewrote the Sandbox Agents and WebSocket sections against the real API; replaced the breaking-changes table with the upstream changelog (0.4–0.22); updated model names and install extras. |
 | 0.17.4 | May 27, 2026 | Version bump; key symbols re-checked. |
 | 0.14.0 | April 2026 | Sandbox Agents section added. |
 | 0.6.1 | November 2025 | First version of this guide. |
