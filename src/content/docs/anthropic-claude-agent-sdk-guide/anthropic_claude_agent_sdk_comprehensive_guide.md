@@ -1326,6 +1326,8 @@ class ClaudeSDKClient:
 | `verbatim_prompts` | `bool` | Deliver prompts literally: no `@file` expansion or slash commands (0.2.158+) |
 | `env`, `extra_args`, `cli_path`, `settings`, `user` | | Process-level configuration |
 | `stderr` | `Callable[[str], None]` | Receives CLI stderr lines |
+| `max_buffer_size` | `int` | Maximum bytes buffered when reading the CLI's stdout; raise it if large messages fail to parse |
+| `client_app` | `str` | Identifier such as `"my-app/1.0.0"` sent to the API; sets `CLAUDE_AGENT_SDK_CLIENT_APP`. Pass `""` to send none |
 | `betas` | `list[str]` | e.g. `["context-1m-2025-08-07"]` |
 
 ### What changed recently
