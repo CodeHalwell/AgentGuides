@@ -130,6 +130,7 @@ Ready? **[Start Zero → Hero Step 1 →](/openai-agents-sdk-guides/openai_agent
 
 | Date | Version | Changes | Reviewer |
 |------|---------|---------|----------|
+| 2026-12-29 | %%version=openai-agents%% | Weekly update: bumped to 0.30.0 (no breaking changes upstream); documented `RunConfig` tool error formatting, unknown-tool handling, tool concurrency and session limits. | Claude routine |
 | 2026-12-22 | %%version=openai-agents%% | Weekly update: 0.28 breaking changes (openai floor, voice and realtime defaults) in the release table and the voice section; `Agent.clone()` sharing; `ModelBehaviorError` on failed Responses. | Claude routine |
 | 2026-10-24 | %%version=openai-agents%% | Deep-dive audit: ran every example against a scripted model; fixed recipes whose handoff chains could not return their declared output type, concurrent runs sharing one session, and an invented confidence score; documented approval versus tool-guardrail ordering (`ToolExecutionConfig`); expanded the multi-agent page (`handoff()` options, `as_tool()` options); FastAPI streaming now handles errors and disconnects. | — |
 | 2026-10-21 | %%version=openai-agents%% | Rewrote the production guide around the SDK's own controls and the middleware stub as a hooks, tool-guardrails and approvals page; added realtime/voice, hosted MCP and testing sections; folded the "2025 features" page into the comprehensive guide and this page (one release table). | — |
