@@ -365,6 +365,9 @@ The system message is assembled from the agent's settings unless you pass `syste
 | `add_name_to_context`, `add_location_to_context` | Agent name, approximate location |
 | `use_instruction_tags=True` | Wraps instructions in `<instructions>` tags |
 | `additional_input` | Extra messages (few-shot examples) placed between the system and user messages |
+| `context` | A string, or a callable returning one, sent as a separate message before the user message for that turn only |
+
+`context` suits per-request application data such as an order record. Unlike text in `instructions`, it is not kept in conversation history. A callable may ask for `run_input`, `run_context`, `session`, `session_state` and the `agent` or `team` by parameter name.
 
 `run.messages[0]` is the system message that was actually sent.
 
@@ -844,6 +847,32 @@ for event in agent.run("Write a haiku about rain", stream=True, stream_events=Tr
 For a text-only run the sequence is `RunStarted`, `ModelRequestStarted`, `RunContent` (repeated), `ModelRequestCompleted`, `RunContentCompleted`, `RunCompleted`. Tool calls add `ToolCallStarted` / `ToolCallCompleted`; hooks, memory updates, reasoning and pauses have their own events (`PreHookStarted`, `MemoryUpdateStarted`, `ReasoningStep`, `RunPaused`, …; see `agno.run.agent.RunEvent`).
 
 Async: `async for event in agent.arun("...", stream=True): ...`. Pass `yield_run_output=True` to receive the final `RunOutput` as the last item. `store_events=True` keeps the events on the stored run.
+
+## Follow-up suggestions
+
+`followups=True` makes a second, cheap model call after each run and puts suggested next questions on `RunOutput.followups`. Pass a `FollowupConfig` to choose the model, add instructions or set the count:
+
+```python
+from agno.agent import Agent
+from agno.agent.followup import FollowupConfig
+from agno.models.openai import OpenAIResponses
+
+agent = Agent(
+    model=OpenAIResponses(id="%%model=openai%%"),
+    followups=FollowupConfig(
+        model="openai:%%model=openai-small%%",
+        instructions="Phrase each suggestion as a question a customer would ask.",
+        max_followups=3,
+    ),
+)
+
+run = agent.run("Where is my order?")
+print(run.followups)  # a list of strings
+```
+
+Set either `num_followups` (exactly that many) or `min_followups` / `max_followups` (a range), not both; the default is three. The maximum is enforced by dropping extras, but the minimum is only a request to the model. A `FollowupConfig` cannot be combined with the top-level `num_followups` or `followup_model` arguments (that raises `ValueError`). When streaming with `stream_events=True` you also receive `FollowupsStarted` and `FollowupsCompleted` events, the latter carrying the list. Teams accept the same arguments.
+
+The model is asked for a JSON object with a `suggestions` list. If its reply does not parse, Agno logs a warning and `followups` stays `None`, so treat the field as optional.
 
 ## Hooks and guardrails
 
