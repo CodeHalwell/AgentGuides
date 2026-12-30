@@ -203,6 +203,32 @@ research = Agent(
 
 Knowledge is separate from memory: it is a vector store you fill ahead of time and attach to the agent (or crew). Before each task the agent rewrites the task text into a search query with its own LLM, retrieves matching chunks and appends them to the prompt, so each task costs one extra model call. File paths given as strings are looked up under `./knowledge/`. See [Knowledge](/crewai-guide/crewai_knowledge_python/).
 
+## Skills
+
+`skills=` takes Agent Skills: folders containing a `SKILL.md` with `name` and `description` frontmatter, followed by instructions. A path is treated as a directory to scan, so each subfolder holding a `SKILL.md` becomes one skill. Skills load progressively: at first only the name and description are read, and the body and resource folders (`scripts`, `references`, `assets`) are loaded when the skill is activated.
+
+```python
+from pathlib import Path
+from crewai import Agent
+
+# skills/house-style/SKILL.md
+# ---
+# name: house-style
+# description: Apply the house writing style.
+# ---
+# Use British English. Keep sentences short.
+
+writer = Agent(
+    role="Writer",
+    goal="Write about {topic}",
+    backstory="Plain writer.",
+    llm="openai/%%model=openai-small%%",
+    skills=[Path("skills")],
+)
+```
+
+The name must be 1 to 64 characters of lowercase letters, digits and hyphens, and the description at most 1024 characters. `crewai.skills.loader.discover_skills(path)` lists what a directory contains, which is a quick way to check frontmatter parses. We ran discovery and agent construction; we did not run a model call that activates a skill.
+
 ## MCP servers
 
 ```python
