@@ -603,6 +603,72 @@ asyncio.run(main())
 
 `approval_required()` accepts `message=`, `denied_message=`, `timeout=` and `allow_always=`. A denied call returns `denied_message` to the model as the tool result. Answering `always` skips the question for later calls of the same tool in that conversation. `LoopDetector` emits a warning alert after `repeat_threshold` consecutive identical tool calls; it does not stop the turn, so a policy that should stop it belongs in middleware or the tool. Built-in observers (`LoopDetector`, `TokenMonitor`) and any `BaseObserver` take `timeout=` (seconds, default `None`), a per-call limit on the observer's `process` method.
 
+### Choosing when an observer runs: watches
+
+`BaseObserver` takes a `watch`, from `ag2.watch`, that decides when `process` is called and with which events. `LoopDetector` uses an `EventWatch`; a custom observer can batch instead of reacting to every event:
+
+| Watch | Fires |
+| --- | --- |
+| `EventWatch(condition)` | Once for each matching event. The condition is an event class or an expression such as `ToolCallEvent.name == "search"`. |
+| `CadenceWatch(n=, max_wait=, condition=)` | When `n` matching events are buffered or `max_wait` seconds pass after the first, whichever is first. At least one of `n` and `max_wait` is required. |
+| `IntervalWatch(seconds)` | Repeatedly, every `seconds`, with an empty event list. |
+| `DelayWatch(seconds)` | Once, after `seconds`, then disarms itself. |
+| `AllOf(*watches)`, `AnyOf(*watches)`, `Sequence(*watches)` | When every sub-watch has fired, when any has, or when they fire in order. |
+
+```python
+import asyncio
+
+from ag2 import Agent, MemoryStream, tool
+from ag2.annotations import Context
+from ag2.events import BaseEvent, ModelResponse, ObserverAlert, Severity, ToolCallEvent
+from ag2.observers import BaseObserver, observer
+from ag2.testing import TestConfig
+from ag2.watch import CadenceWatch
+
+
+class ToolBurst(BaseObserver):
+    """Alert when several tool calls arrive in one batch."""
+
+    def __init__(self, n: int = 2) -> None:
+        super().__init__("tool-burst", watch=CadenceWatch(n=n, max_wait=30, condition=ToolCallEvent))
+
+    async def process(self, events: list[BaseEvent], ctx: Context) -> ObserverAlert | None:
+        return ObserverAlert(source=self.name, severity=Severity.WARNING, message=f"{len(events)} tool calls in a batch")
+
+
+@observer(ModelResponse)                      # lightweight: one condition, one callback
+async def log_reply(event: ModelResponse) -> None:
+    print("model replied")
+
+
+@tool
+def ping() -> str:
+    """Ping."""
+    return "pong"
+
+
+async def main() -> None:
+    agent = Agent(
+        "a",
+        config=TestConfig([ToolCallEvent(name="ping", arguments="{}"), ToolCallEvent(name="ping", arguments="{}")], "done"),
+        tools=[ping],
+        observers=[ToolBurst(), log_reply],
+    )
+    stream = MemoryStream()
+
+    @stream.where(ObserverAlert).subscribe()
+    async def on_alert(alert: ObserverAlert) -> None:
+        print("alert:", alert.message)
+
+    reply = await agent.ask("hi", stream=stream)
+    print(reply.body)
+
+
+asyncio.run(main())
+```
+
+A list in `TestConfig` stands for several tool calls in one model response. The `observer(condition, callback)` form, also usable as a decorator, is the short route when you do not need batching or alerts. If `process` raises, the error is logged and the turn continues.
+
 ## Plugins
 
 A `Plugin` bundles a prompt, tools, middleware, observers, dependencies, variables and a human-input hook so that several agents can share them. It takes the same arguments as `Agent`, minus `config`, and has the same `@plugin.tool`, `@plugin.prompt` and `@plugin.observer` decorators. Pass it to an agent with `plugins=[...]`; its contributions are added to the agent's own when the agent is built.
