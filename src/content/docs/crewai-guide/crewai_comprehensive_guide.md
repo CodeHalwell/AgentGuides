@@ -201,6 +201,33 @@ print(crew.kickoff(inputs={"topic": "heat pumps"}).raw)
 
 Useful `Crew` fields beyond these: `memory`, `knowledge_sources`, `embedder`, `max_rpm`, `cache`, `tool_failure_policy`, `checkpoint`, `stream`, `tracing`, `step_callback`, `task_callback`, `before_kickoff_callbacks` and `after_kickoff_callbacks`. There is no `share_crew_state` field, and passing an unknown keyword raises a `ValidationError`.
 
+### Kickoff callbacks
+
+`before_kickoff_callbacks` run before the tasks and receive the `inputs` dictionary. `after_kickoff_callbacks` run after the last task and receive the `CrewOutput`. Each callback returns the (possibly changed) value, which is passed to the next one.
+
+```python
+from crewai import Agent, Crew, CrewOutput, Task
+
+def add_defaults(inputs):
+    inputs = dict(inputs or {})
+    inputs.setdefault("audience", "general readers")
+    return inputs
+
+def tag(output: CrewOutput) -> CrewOutput:
+    output.raw += "\n\n(reviewed)"
+    return output
+
+agent = Agent(role="Writer", goal="Write about {topic} for {audience}",
+              backstory="Plain writer.", llm="openai/%%model=openai-small%%")
+task = Task(description="Write about {topic} for {audience}.",
+            expected_output="A paragraph.", agent=agent)
+crew = Crew(agents=[agent], tasks=[task],
+            before_kickoff_callbacks=[add_defaults],
+            after_kickoff_callbacks=[tag])
+```
+
+In a `@CrewBase` class, decorate methods with `@before_kickoff` and `@after_kickoff` (from `crewai.project`) instead. We ran this with a stub model: the default `audience` was interpolated into the task, and the suffix appeared in `result.raw`.
+
 ## Running a crew
 
 ```python
