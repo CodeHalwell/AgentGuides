@@ -1100,10 +1100,20 @@ Tools can return images (`output_type = "image"`) or audio (`"audio"`). Results 
 ```python
 from smolagents import GradioUI
 
-GradioUI(agent, file_upload_folder="./uploads").launch(share=False)   # needs smolagents[gradio]
+GradioUI(agent, file_upload_folder="./uploads").launch()   # needs smolagents[gradio]
 ```
 
-Pass `share=False`. `GradioUI.launch()` defaults to `share=True`, which asks Gradio for a public `gradio.live` URL, and anyone with that link can make your agent run code and use your tools and API keys. Other keyword arguments (`server_name`, `server_port`, `auth`) go to Gradio's own `launch`. The UI keeps the agent's memory across messages unless you construct it with `reset_agent_memory=True`.
+`GradioUI.launch()` defaults to `share=False` from 1.26.2. Before that it defaulted to `share=True`, which asks Gradio for a public `gradio.live` URL that lets anyone with the link make your agent run code and use your tools and API keys; keep passing `share=False` explicitly if your code must also run on 1.26.1 or earlier. If you do share the app, pass `auth=("user", "password")` too, and use a sandbox executor rather than the default local one. Other keyword arguments (`server_name`, `server_port`, `auth`) go to Gradio's own `launch`, and `debug=True` (the default) blocks the main thread.
+
+Since 1.26.2 each browser session gets its own copy of the agent, with its own memory, `agent.state`-style variables and Python executor state. Uploaded files go to one subfolder of `file_upload_folder` per session. The model, tools and step callbacks are shared between sessions, so they must not hold one user's data. Variables you set on the agent before passing it in are not copied; set them in a factory instead.
+
+An agent with a sandbox or custom executor cannot be copied, and `GradioUI(agent)` raises `ValueError` for it. Pass a function that returns a new agent; it is called once per session, and the agent's `cleanup()` runs when Gradio deletes the session:
+
+```python
+GradioUI(lambda: CodeAgent(tools=[], model=model, executor_type="docker")).launch()
+```
+
+Within a session the UI keeps the agent's memory across messages unless you construct it with `reset_agent_memory=True`. `agent.save()` now writes an `app.py` with a `create_agent()` function and launches `GradioUI(create_agent)`.
 
 ---
 
@@ -1120,6 +1130,7 @@ Historical changes that affect code you may find elsewhere:
 | 1.25.0 | Docs and code stress that `LocalPythonExecutor` is not a security boundary; `allow_pickle` defaults to `False`; `huggingface-hub` 1.x supported |
 | 1.26.0 | Exa engine in `WebSearchTool`; `WasmExecutor` removed |
 | 1.26.1 | `TransformersModel` passes Hub download settings from `model_kwargs` to the tokenizer/processor; `VLLMModel` reuses the engine's tokenizer; `Tool.from_space` works with `gradio_client` 2.0 |
+| 1.26.2 | `GradioUI` gives each session its own agent copy (or calls an agent factory), uploads go to per-session subfolders, `launch()` defaults to `share=False`; saved `app.py` exposes `create_agent()` |
 
 ---
 
@@ -1127,6 +1138,7 @@ Historical changes that affect code you may find elsewhere:
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2026-12-30 | 1.26.2 | Bumped from 1.26.1 after diffing the two releases. Updated the `GradioUI` section: per-session agents, agent factories, `share=False` default, per-session upload folders (checked with a stub model). |
 | 2026-12-23 | 1.26.1 | Bumped from 1.26.0 after diffing the two releases (no breaking changes). Documented `TransformersModel` Hub settings and added version notes. |
 | 2026-12-09 | 1.26.0 | Added `agent.monitor` token totals and step durations (checked with a stub model). |
 | 2026-10-24 | 1.26.0 | Audited against the installed package. Corrected: the `InferenceClientModel` endpoint example (`base_url` alone raises), step callbacks given as a list (they run for `ActionStep` only), `GradioUI.launch()` (defaults to a public share link), Docker image rebuilds, and step counting from `RunResult.steps`. Added: memory and steps, planning, MCP details, local-executor limits, saving agents and tools, delegation behaviour and a `ToolCallingAgent` manager example. |
