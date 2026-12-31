@@ -624,6 +624,22 @@ print([(d.content, d.meta) for d in rows])
 # [('hello', {'row_number': 0, 'name': 'ann'}), ('world', {'row_number': 1, 'name': 'bob'})]
 ```
 
+#### Converters for Office, PDF and email files
+
+Besides `PyPDFToDocument`, the core package has converters for other formats. Each takes `sources` (paths or `ByteStream`s) and optional `meta`, and puts the file name in `meta["file_path"]`.
+
+- `PDFMinerToDocument` extracts text with `pdfminer.six` (`pip install pdfminer.six`). Its layout parameters (`char_margin`, `line_margin`, `boxes_flow` and others) are passed to pdfminer, so tune them for multi-column pages.
+- `PPTXToDocument` reads slides with `python-pptx`. Pass `include_speaker_notes=True` to append each slide's notes to its text; they are left out by default.
+- `MSGToDocument` reads Outlook `.msg` files (`pip install extract-msg`). It returns two outputs: `documents`, with sender, recipients and subject in `meta`, and `attachments`, a list of `ByteStream`s you can route on to other converters with `FileTypeRouter`.
+- `FileToFileContent` does not extract text. It wraps files as `FileContent` objects for a multimodal model to read, as in [Images and files](#images-and-files).
+
+```python
+from haystack.components.converters import PPTXToDocument
+
+doc = PPTXToDocument(include_speaker_notes=True).run(sources=["deck.pptx"])["documents"][0]
+print(doc.content)   # slide text, then the notes
+```
+
 #### Structure-aware splitters
 
 `DocumentSplitter` cuts by a fixed unit, which can slice through a paragraph or a section. Two splitters respect the document's structure instead.
@@ -1853,6 +1869,21 @@ print([d.content for d in grouped])
 # ['b p1', 'b p2', 'a p1']
 ```
 
+`MaxSimRanker` scores late-interaction (multivector) embeddings, as produced by ColBERT-style models. For each query vector it takes the highest dot product against the document's vectors, then sums those. It does not embed anything itself: documents must already carry `multivector_embedding` (documents without one are skipped with a warning), and you supply `query_multivector_embedding` at run time. It suits a second stage after a dense retriever has picked candidates; `top_k` can be set at construction or per run.
+
+```python
+from haystack import Document
+from haystack.components.rankers import MaxSimRanker
+
+docs = [
+    Document(content="a", multivector_embedding=[[1.0, 0.0], [0.0, 0.2]]),
+    Document(content="b", multivector_embedding=[[0.9, 0.1], [0.1, 0.9]]),
+]
+ranked = MaxSimRanker(top_k=1).run(query_multivector_embedding=[[1.0, 0.0], [0.0, 1.0]], documents=docs)
+print([(d.content, round(d.score, 2)) for d in ranked["documents"]])
+# [('b', 1.8)]
+```
+
 `TopPSampler` keeps documents until their cumulative score probability reaches `top_p`. It imports `torch`, so install that first.
 
 ### Query expansion
@@ -2057,6 +2088,7 @@ agent = Agent(chat_generator=OpenAIChatGenerator(), tools=[get_weather])
 
 | Date | Version | Changes |
 |------|---------|---------|
+| %%versions-checked%% | %%version=haystack-ai%% | Added `PDFMinerToDocument`, `PPTXToDocument`, `MSGToDocument`, `FileToFileContent` and `MaxSimRanker`; mock embedders in the production guide. |
 | %%versions-checked%% | %%version=haystack-ai%% | Rewritten for Haystack 3: every example now uses `Agent(chat_generator=..., ...)` and `agent.run(messages=...)`; removed fabricated APIs (`Agent(llm=...)`, `run(query=..., max_iterations=...)`, `Pipeline.from_yaml/to_yaml`, `haystack.cloud`, `.output`/`.input` sockets); integrations moved to `haystack_integrations.*`; `ToolInvoker` section replaced by migration notes; added state, hooks, HITL, `AgentTool`, `SuperComponent`, `stream()`; examples checked against the installed package with `MockChatGenerator`. Re-audited: added sections on document stores and retrievers, branching and concurrent pipelines, a runnable MCP server example and a custom human-in-the-loop UI; documented component serialisation behaviour. Added chunking and routing: `SentenceWindowRetriever`, `HierarchicalDocumentSplitter` with `AutoMergingRetriever`, `MetadataRouter` and `FileTypeRouter`. Added `OutputAdapter`. |
 | %%versions-checked%% | %%version=haystack-ai%% | Added `DocumentTypeRouter`, `DocumentLengthRouter`, `PythonCodeSplitter`, `CSVDocumentCleaner`, `MetaFieldGroupingRanker`, query expansion (`QueryExpander`, `MultiQueryTextRetriever`) and `RegexTextExtractor`. |
 | %%versions-checked%% | %%version=haystack-ai%% | Added `DocumentJoiner` modes, `FilterRetriever`, `MultiQueryEmbeddingRetriever`, `EmbeddingBasedDocumentSplitter`, `DocumentPreprocessor`, `TextCleaner`, `LLMMetadataExtractor`, `JSONConverter` and `CSVToDocument`. |
