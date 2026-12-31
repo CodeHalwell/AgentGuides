@@ -1007,6 +1007,21 @@ resp = sllm.complete("Jane Doe joined as Staff Engineer in 2021.")
 print(resp.raw)   # Employee(...)
 ```
 
+`structured_predict` also has async and streaming variants, all taking the same arguments:
+
+```python
+employee = await llm.astructured_predict(Employee, prompt, text=text)
+
+# Yields progressively more complete (partial) Employee objects
+for partial in llm.stream_structured_predict(Employee, prompt, text=text):
+    print(partial)
+
+async for partial in await llm.astream_structured_predict(Employee, prompt, text=text):
+    print(partial)
+```
+
+Intermediate items from the streaming variants may be partial models, so only rely on the last one being complete. `structured_predict` uses tool calling when the LLM supports it and otherwise falls back to a text-completion program that parses JSON from the reply.
+
 ### 10.3 Programs and output parsers
 
 For LLMs without tool calling, `LLMTextCompletionProgram` uses a prompt plus a Pydantic output parser:
