@@ -333,6 +333,30 @@ def test_agent_calls_weather_tool():
 
 `MockChatGenerator(response_fn=...)` computes each reply from the input messages instead, and with no arguments it echoes the last message, which is enough to smoke-test that every connection and prompt variable in a pipeline is wired. Set `HAYSTACK_TELEMETRY_ENABLED=False` in the CI environment.
 
+### Offline retrieval tests with mock embedders
+
+`MockTextEmbedder` and `MockDocumentEmbedder` (`haystack.components.embedders`) replace the OpenAI embedders in tests. By default each embedding is derived from a hash of the text, so the same text always gives the same vector and different texts give different ones. Retrieval pipelines therefore work end to end, though similarity says nothing about meaning: a query only matches a document whose text is identical. Pass `dimension=` to set the length, `embedding=` for a fixed vector, or `embedding_fn=` (a named function if the component must be serialised) to compute one yourself. Keep the dimension the same on both sides.
+
+```python
+from haystack import Document, Pipeline
+from haystack.components.embedders import MockDocumentEmbedder, MockTextEmbedder
+from haystack.components.retrievers.in_memory import InMemoryEmbeddingRetriever
+from haystack.document_stores.in_memory import InMemoryDocumentStore
+
+store = InMemoryDocumentStore(embedding_similarity_function="cosine")
+texts = ["Refunds take 30 days.", "Shipping is free."]
+store.write_documents(MockDocumentEmbedder(dimension=16).run([Document(content=t) for t in texts])["documents"])
+
+pipeline = Pipeline()
+pipeline.add_component("embedder", MockTextEmbedder(dimension=16))
+pipeline.add_component("retriever", InMemoryEmbeddingRetriever(store, top_k=1))
+pipeline.connect("embedder.embedding", "retriever.query_embedding")
+
+result = pipeline.run({"embedder": {"text": "Refunds take 30 days."}})
+print([d.content for d in result["retriever"]["documents"]])
+# ['Refunds take 30 days.']
+```
+
 ### Evaluating quality
 
 The core package ships evaluators in `haystack.components.evaluators`: retrieval metrics (`DocumentMRREvaluator`, `DocumentRecallEvaluator`, `DocumentMAPEvaluator`, `DocumentNDCGEvaluator`), answer metrics (`AnswerExactMatchEvaluator`, and `SASEvaluator`, which needs `pip install sentence-transformers` and downloads a model) and model-judged metrics (`FaithfulnessEvaluator`, `ContextRelevanceEvaluator`, and `LLMEvaluator` for your own rubric). Run them over a small golden set of questions with known relevant documents:
