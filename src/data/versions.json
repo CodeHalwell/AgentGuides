@@ -1,6 +1,6 @@
 {
   "$comment": "The only place a current package version or model ID is written. Docs refer to an entry as %%version=<key>%% and the build fills it in (src/plugins/remark-versions.mjs). Bump with `node scripts/check-versions.mjs --latest --write`. \"name\" overrides the registry package name when two registries share one (npm langchain is keyed langchainjs). Model IDs: %%model=<role>%% (see models).",
-  "checked": "2026-12-31",
+  "checked": "2027-01-01",
   "packages": {
     "agent-framework": {
       "registry": "pypi",
@@ -256,7 +256,7 @@
     },
     "strands-agents": {
       "registry": "pypi",
-      "version": "1.71.0",
+      "version": "1.72.0",
       "guide": "strands-agents-guide"
     },
     "@strands-agents/sdk": {
@@ -271,7 +271,7 @@
     },
     "strands-agents-evals": {
       "registry": "pypi",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "guide": "strands-agents-guide"
     },
     "bedrock-agentcore-ts": {

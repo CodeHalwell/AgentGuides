@@ -155,7 +155,7 @@ Each agent is a separate object because one agent cannot run two calls at once.
 
 ## Swarm
 
-A `Swarm` is a team of agents that pass work between themselves. Each member gets a `handoff_to_agent(agent_name, message, context)` tool, and sees the original task, the agents available, the handoff history and the shared context passed so far. One agent is active at a time; the swarm ends when an agent answers without handing off, or when a limit is reached.
+A `Swarm` is a team of agents that pass work between themselves. Each member gets a `handoff_to_agent(agent_name, message, context)` tool, and sees the original task, the agents available, the handoff history and the shared context passed so far. Shared context belongs to one run: from 1.72.0 it is cleared when a new run starts (a resumed run keeps it), where earlier releases carried one call's handoff context into the next call on the same `Swarm`. One agent is active at a time; the swarm ends when an agent answers without handing off, or when a limit is reached.
 
 ```python
 from strands import Agent
@@ -528,6 +528,7 @@ Hosting A2A servers on AgentCore Runtime is covered in the [Bedrock A2A guide](/
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2027-01-01 | 1.72.0 | Swarm shared context is cleared at the start of each new run. |
 | 2026-10-24 | %%version=strands-agents%% | Audit against the installed packages. Documented that swarm limits and the graph node-execution limit return `Status.FAILED` rather than raising. |
 | 2026-11-06 | 1.64.0 | Replaced the `workflow` tool section (removed with `strands-agents-tools` 0.9) with the vended `graph`, `swarm` and `subagent` tools, run against a scripted model. |
 | 2026-10-24 | 1.62.0 | New page, from the multi-agent sections of the former Bedrock Strands page. Adds `as_tool` options (`delegate`), state propagation rules, swarm options and result fields, context-aware graph conditions, nested orchestrators, orchestrator streaming and hooks, and A2A server and client usage. |

@@ -486,7 +486,7 @@ if result.stop_reason == "interrupt":
 print(result)
 ```
 
-`Confirm` accepts `True`, `"y"` or `"yes"` by default (`evaluate=` changes that). A handler that raises blocks execution by default; set `on_error` to `"deny"` (fail closed) or `"proceed"` (fail open) to change that. Ready-made handlers live in `strands.vended_interventions`: `hitl` (below), `cedar` (Cedar policy authorisation, `cedar` extra) and `dogwood` (Dogwood policy authorisation, `dogwood` extra; see [Dogwood authorisation](#dogwood-authorisation)).
+`Confirm` accepts `True`, `"y"` or `"yes"` by default (`evaluate=` changes that). A handler that raises blocks execution by default; set `on_error` to `"deny"` (fail closed) or `"proceed"` (fail open) to change that. Ready-made handlers live in `strands.vended_interventions`: `hitl` (below), `cedar` (Cedar policy authorisation, `cedar` extra; see [Cedar authorisation](#cedar-authorisation)) and `dogwood` (Dogwood policy authorisation, `dogwood` extra; see [Dogwood authorisation](#dogwood-authorisation)).
 
 ### Human-in-the-loop
 
@@ -545,6 +545,58 @@ print(result)
 | `evaluate=`, `evaluate_trust=` | Your own readings of the person's answer |
 
 A denied call does not raise: the model is told `DENIED: Tool "delete_file" denied: the human rejected the call.` and carries on. An inline `ask` that returns `None` counts as a denial; one that raises aborts the run, so catch what you can inside it. With a classifier, an `Uncertain` answer requires approval and its reason is shown in the prompt. `name` is a fixed class attribute, so only one `HumanInTheLoop` can be registered per agent; subclass it with a different `name` to layer two policies.
+
+### Cedar authorisation
+
+`CedarAuthorization` decides each tool call against [Cedar](https://www.cedarpolicy.com/) policies before it runs. Install it with `pip install "strands-agents[cedar]==%%version=strands-agents%%"`. Unlike Dogwood it takes MCP-style tool definitions (`name`, `inputSchema`) rather than `@tool` functions, and it evaluates one call at a time with no history of earlier calls. A call to `read_file` is decided as `Action::"read_file"` against `User::"anonymous"` (unless you set `principal=` or `principal_resolver=`) and the resource `Resource::"agent"`. The tool arguments are in `context.input`, and `context.session` carries `call_count` (calls to that tool by this agent) and `hour_utc`:
+
+```python
+from strands import Agent, tool
+from strands.vended_interventions.cedar import CedarAuthorization
+
+
+@tool
+def read_file(path: str) -> str:
+    """Read a file.
+
+    Args:
+        path: Path to read.
+    """
+    return f"contents of {path}"
+
+
+policies = """
+permit(principal, action == Action::"read_file", resource)
+when { context.input.path like "docs/*" && context.session.call_count <= 2 };
+"""
+
+cedar = CedarAuthorization(
+    policies=policies,
+    tools=[{
+        "name": "read_file",
+        "description": "Read a file.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    }],
+)
+agent = Agent(tools=[read_file], interventions=[cedar], callback_handler=None)
+```
+
+Reading `docs/a.md` runs; reading `secrets/key` returns an error result reading `DENIED: Access denied by Cedar policy`, and the model can explain or choose another course. A denied call is not counted towards `call_count`. Policies are validated against the schema when the handler is built, so a mistake raises at start-up. Number arguments generate a Cedar entity type rather than a plain number, so the string example above is the simplest place to start.
+
+| Option | Effect |
+|--------|--------|
+| `policies=` | Policy text, or a path to a `.cedar` file (required) |
+| `schema=`, `entities=` | A hand-written Cedar schema (text or a `.cedarschema` path) and entity data (a list, JSON text or a `.json` path). `schema` takes precedence over `tools` |
+| `namespace=` | A single Cedar identifier, so actions, resource and default principal become `Acme::Action::"read_file"`, `Acme::Resource::"default"` and `Acme::User::"anonymous"`. Added in 1.72.0. A static `principal=` is used as written, so namespace it yourself; nested names such as `Acme::Agent` raise `ValueError` |
+| `principal=`, `principal_resolver=` | A fixed identity, or a callable taking `invocation_state` for multi-tenant agents (not both) |
+| `context_enricher=` | Adds fields to `context.session` |
+| `on_error=` | `"throw"` (default) or `"deny"`, for failures in the resolver or enricher |
+
+`reload()` re-reads policies, entities and schema from disk and validates them before swapping them in. `reset_call_counts()` clears the counters, which are also kept in `agent.state`.
 
 ### Dogwood authorisation
 
@@ -713,6 +765,7 @@ Prefer hooks for observing and simple edits; reach for middleware when you need 
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2027-01-01 | 1.72.0 | Added a Cedar authorisation section, including the `namespace=` option. |
 | 2026-12-04 | 1.69.0 | Added the Dogwood authorisation intervention. |
 | 2026-11-13 | 1.64.0 | Added the vended `HumanInTheLoop` intervention: allow-list syntax, interrupt and inline `ask` modes, risk classifiers (including a decision model), trust and denial behaviour. |
 | 2026-10-24 | %%version=strands-agents%% | Audit against the installed packages. Added `MessageUpdatedEvent` and examples for `ContextInjector`, `GoalLoop`, `ContextOffloader` and steering handlers. |
