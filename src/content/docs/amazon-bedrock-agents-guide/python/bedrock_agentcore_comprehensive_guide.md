@@ -1432,6 +1432,8 @@ def current_weather(city: str, *, api_key: str):
 
 The injected parameter is `access_token` or `api_key` by default; `into="token"` renames it. `requires_iam_access_token(audience=[...])` is separate: it asks AWS STS for a signed JWT (`GetWebIdentityToken`), for services that validate AWS-issued OIDC tokens, with no client secret. `force_authentication=True` bypasses the cache. The decorators work on both sync and async functions; call a decorated helper from inside a Strands `@tool` function to give an agent a credentialed API. In a CLI project the provider name comes from `agentcore add credentials` and the runtime's environment (`CREDENTIAL_<NAME>_NAME`).
 
+If you complete the three-legged flow yourself rather than through the decorator, the data-plane `CompleteResourceTokenAuth` operation (`complete_resource_token_auth` in boto3) takes `userIdentifier`, `sessionUri` and, since boto3 1.45.10, a `completionCode`. The code is single-use and is appended to the authorisation redirect, so completing a session requires having received that redirect, not only knowing the session URI. Pass it back from your callback handler.
+
 ### Encryption and Audit Logging
 
 - Memory supports customer-managed KMS keys (`encryptionKeyArn` on `create_memory`); Gateway accepts `kmsKeyArn`.
