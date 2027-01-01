@@ -383,6 +383,34 @@ print(result)
 
 For multi-step plans that a human must approve, ask the model for a plan with `NoneInvoke()` or structured output (section 12), show it, then execute.
 
+**Invoking the calls yourself**
+
+With `auto_invoke=False` the reply carries `FunctionCallContent` items instead of a final answer. Run each one with `kernel.invoke_function_call(call, history)`, which executes the function (filters included) and appends the `FunctionResultContent` to the history. Then ask the model again. This is the place to add an approval step or to run calls in your own queue.
+
+```python
+from semantic_kernel.connectors.ai.prompt_execution_settings import PromptExecutionSettings
+from semantic_kernel.contents import ChatHistory, FunctionCallContent
+
+settings = PromptExecutionSettings(
+    function_choice_behavior=FunctionChoiceBehavior.Auto(auto_invoke=False),
+)
+history = ChatHistory()
+history.add_user_message("What's the weather in Paris?")
+
+reply = await service.get_chat_message_content(history, settings, kernel=kernel)
+history.add_message(reply)
+
+calls = [item for item in reply.items if isinstance(item, FunctionCallContent)]
+for call in calls:
+    # approve, log or queue here, then execute
+    await kernel.invoke_function_call(call, history)
+
+if calls:
+    reply = await service.get_chat_message_content(history, settings, kernel=kernel)
+```
+
+Use the provider's own settings class (for example `OpenAIChatPromptExecutionSettings`) with a real service. `PromptExecutionSettings` is used above only so the fragment runs against a test service.
+
 ---
 
 ## 8. Agents
@@ -627,6 +655,21 @@ summarising = ChatHistorySummarizationReducer(
 ```
 
 Both reducers are `ChatHistory` subclasses, so they can be used wherever a history is expected, including `ChatHistoryAgentThread(chat_history=...)`.
+
+**Saving and restoring.** `history.serialize()` returns a JSON string and `ChatHistory.restore_chat_history(json_string)` rebuilds it, including function calls and results. Persist that string wherever your application keeps session state.
+
+**Message content.** A `ChatMessageContent` holds a list of `items`: `TextContent`, `ImageContent`, `FunctionCallContent`, `FunctionResultContent` and others. For a multimodal user turn, build the message yourself:
+
+```python
+from semantic_kernel.contents import AuthorRole, ChatMessageContent, ImageContent, TextContent
+
+history.add_message(ChatMessageContent(
+    role=AuthorRole.USER,
+    items=[TextContent(text="What is in this picture?"), ImageContent(uri="https://example.com/photo.png")],
+))
+```
+
+Whether the image is used depends on the model behind the service.
 
 ### 10.2 Long-term memory
 
@@ -917,6 +960,7 @@ See Microsoft's [migration guide](https://learn.microsoft.com/agent-framework/mi
 
 | Date | Version | Changes |
 |------|---------|---------|
+| 2027-01-01 | 1.48.0 | Added manual function invocation with `auto_invoke=False` (section 7), and history serialisation and multimodal message content (10.1). Checked against a stub chat service. |
 | 2026-12-18 | 1.48.0 | Version bump. Imports in this guide re-checked against 1.48.0; `as_agent_framework_tool()` still imports `AIFunction`, so it remains broken. |
 | 2026-10-25 | 1.45.0 | Audit against an installed copy. Prompt-file folders need `config.json` (example added). `OpenAIResponsesAgent.create_client()` needs a model ID. `connectors.memory` re-export is broken in 1.45.0. `OrchestrationHandoffs.add()` drops descriptions for string targets. Added a concurrent orchestration example. |
 | 2026-10-21 | 1.45.0 | Agent Framework bridge: `as_agent_framework_tool()` documented as broken against GA Agent Framework, with a working wrapper. OpenAPI example fixed (`operations_to_exclude`, `server_url_override`) and run against the live API. Added input encoding (4.5), worked Responses and Azure AI agent examples (with the `azure-ai-projects<2` pin), and a note on memory providers. Fragments made self-contained. |
